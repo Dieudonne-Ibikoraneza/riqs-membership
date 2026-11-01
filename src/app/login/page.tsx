@@ -134,6 +134,7 @@ function LoginContent() {
       <div className="flex items-center justify-center p-6">
         <Card className="w-full max-w-md border-zinc-150 dark:border-zinc-800 shadow-lg">
           <CardContent className="p-8">
+            {searchParams.get("reason") === "renewal-deactivated" && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-300">Your account was deactivated after 12 months without renewal payment. Your records are retained. Contact the RIQS Secretariat to arrange payment and reactivation.</div>}
             {!pending ? (
               <>
                 <h1 className="text-2xl font-bold text-navy">Sign in</h1>

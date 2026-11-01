@@ -17,7 +17,6 @@ export interface Category {
   category_code: string;
   processing_fee: number;
   currency: string;
-  first_year_fee: number;
   annual_renewal_fee: number;
   stamp_fee: number;
   supported_honors: { name: string, description?: string }[];

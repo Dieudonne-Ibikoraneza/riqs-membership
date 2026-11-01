@@ -193,7 +193,7 @@ export const applicantServices = {
     return response.data;
   },
 
-  initiateAnnualRenewalPayment: async (data: { mobilephone: string; cpdDocumentUrl: string }): Promise<{
+  initiateAnnualRenewalPayment: async (data: { mobilephone: string; cpdDocumentUrl: string; expectedAmount?: number }): Promise<{
     status: string;
     transactionId: string;
     message: string;
@@ -229,6 +229,15 @@ export const applicantServices = {
     rejectionReason: string | null;
   }> => {
     const response = await axiosClient.get(`/payments/first-year-fee/status/${transactionId}`);
+    return response.data;
+  },
+
+  initiateUpgradeFeePayment: async (data: { mobilephone: string; transactionId: string; expectedAmount?: number }) => {
+    const response = await axiosClient.post('/payments/upgrade-fee/initiate', data);
+    return response.data;
+  },
+  getUpgradeFeePaymentStatus: async (transactionId: string) => {
+    const response = await axiosClient.get(`/payments/upgrade-fee/status/${transactionId}`);
     return response.data;
   },
 
@@ -323,6 +332,7 @@ export const applicantServices = {
   },
 
   submitPayment: async (data: {
+    transactionId?: string;
     applicationId?: string;
     amount: number;
     currency: string;

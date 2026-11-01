@@ -45,6 +45,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { ApcPaymentNotice } from "@/components/apc-payment-notice";
 import { MonthYearPicker } from "@/components/ui/month-picker";
 import { scheduleApc, gradeApc, approveApcGrade, getApplicationDetail } from "@/lib/api/admin";
 import { axiosClient } from "@/lib/axiosClient";
@@ -102,6 +103,7 @@ export default function ApcDetailPage({ params }: PageProps) {
   const [scheduleDialog, setScheduleDialog] = useState(false);
   const [gradeDialog, setGradeDialog] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
   const [scheduleForm, setScheduleForm] = useState({ periodStart: "", periodEnd: "" });
   const [gradeForm, setGradeForm] = useState({ status: "Passed", score: "", notes: "" });
   const [approveDialog, setApproveDialog] = useState<null | "Approve" | "Reject">(null);
@@ -180,6 +182,7 @@ export default function ApcDetailPage({ params }: PageProps) {
 
   const handleSchedule = async () => {
     if (!scheduleForm.periodStart) return toast.error("Please select an assessment period.");
+    setScheduleError("");
     setIsSubmitting(true);
     try {
       await scheduleApc({
@@ -192,7 +195,9 @@ export default function ApcDetailPage({ params }: PageProps) {
       setScheduleForm({ periodStart: "", periodEnd: "" });
       await loadApc();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Failed to schedule APC board.");
+      const message = err?.response?.data?.error || "Failed to schedule APC board.";
+      setScheduleError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -269,7 +274,7 @@ export default function ApcDetailPage({ params }: PageProps) {
   const statusLabels: Record<string, string> = {
     Requested: "This candidate has requested an APC board assessment and is awaiting scheduling.",
     Scheduled: "The APC board is scheduled. Grade the result after the session.",
-    Passed: "Candidate passed their APC assessment. The upgrade is approved, pending payment of the new class's first-year fee.",
+    Passed: "Candidate passed their APC assessment. The upgrade is approved, pending payment of the APC + Stamp Fee invoice, including any unpaid membership year.",
     Failed: "Candidate did not pass. Review feedback below and consider scheduling a re-sit.",
     No_Show: "Candidate did not attend their scheduled board.",
     Attended: "Candidate attended — awaiting final result grading.",
@@ -311,7 +316,7 @@ export default function ApcDetailPage({ params }: PageProps) {
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{statusLabels[apc.status]}</p>
           <div className="flex gap-2 mt-3">
             {apc.status === "Requested" && ["Admin", "Approver", "Admin_Assistant"].includes(role || "") && (
-              <Button size="sm" className="bg-gold text-[#1a1a1a] hover:bg-gold/90 border-none font-bold h-8 text-xs" onClick={() => setScheduleDialog(true)}>
+              <Button size="sm" className="bg-gold text-[#1a1a1a] hover:bg-gold/90 border-none font-bold h-8 text-xs" onClick={() => { setScheduleError(""); setScheduleDialog(true); }}>
                 Schedule Board
               </Button>
             )}
@@ -460,7 +465,7 @@ export default function ApcDetailPage({ params }: PageProps) {
             </CardHeader>
             <CardContent className="p-4 space-y-0">
               <DetailRow label="Score" value={apc.scorePercentage ? `${apc.scorePercentage}%` : "N/A"} />
-              <DetailRow label="Stamp Fee Paid" value={(apc.application?.category?.stampFee === 0 || apc.application?.category?.stampFee === null) ? "N/A (Exempt)" : (apc.stampFeePaid ? "Yes" : "No")} />
+              <DetailRow label="APC + Stamp Fee Paid" value={apc.stampFeePaid ? "Yes" : "No"} />
               <DetailRow label="License Issued" value={apc.licenseIssued ? "Yes" : "No"} />
               {apc.assessmentNotes && (
                 <div className="pt-3 mt-2 border-t border-zinc-100 dark:border-zinc-800">
@@ -558,6 +563,7 @@ export default function ApcDetailPage({ params }: PageProps) {
       <Dialog open={scheduleDialog} onOpenChange={setScheduleDialog}>
         <DialogContent>
           <DialogHeader><DialogTitle>Schedule APC Board — {apc.member?.fullName}</DialogTitle></DialogHeader>
+          <ApcPaymentNotice error={scheduleError} />
           {mentorshipInfo?.agreedReviewPeriodStart && (
             <div className="rounded-md border border-blue-200 dark:border-blue-900/50 bg-blue-50/60 dark:bg-blue-950/20 p-3 text-xs">
               <span className="font-semibold text-blue-800 dark:text-blue-300">Reviewer board recommended:</span>{" "}
@@ -632,7 +638,7 @@ export default function ApcDetailPage({ params }: PageProps) {
             <p className="text-xs text-amber-700 font-medium p-3 bg-amber-50 dark:bg-amber-950/20 rounded-lg border border-amber-200 dark:border-amber-900/50">
               This does not finalize anything yet — it stages the grade as "Pending Approval". An Admin or Approver still needs to confirm it
               {gradeForm.status === "Passed"
-                ? " before the candidate's upgrade is approved, their first-year fee is invoiced, and they're emailed the results."
+                ? " before the candidate's upgrade is approved, their prepaid APC invoice is checked, and they're emailed the results."
                 : gradeForm.status === "Failed" ? " before the candidate is emailed the results." : " before it takes effect."}
             </p>
           </div>
@@ -662,7 +668,7 @@ export default function ApcDetailPage({ params }: PageProps) {
             {approveDialog === "Approve" ? (
               <p className="text-xs text-emerald-600 font-medium p-3 bg-emerald-50 dark:bg-emerald-950/20 rounded-lg border border-emerald-200 dark:border-emerald-900/50">
                 {apc.proposedStatus === "Passed"
-                  ? "✓ Confirming will approve this candidate's upgrade, invoice their first-year fee, and email them the results now."
+                  ? "✓ Confirming will approve this candidate's upgrade, check their prepaid APC invoice, and email them the results now."
                   : "✓ Confirming will finalize this result" + (["Passed", "Failed"].includes(apc.proposedStatus) ? " and email the candidate now." : ".")}
               </p>
             ) : (

@@ -145,7 +145,7 @@ export default function AdminPaymentsPage() {
     }
   };
 
-  const formatTxType = (t: string) => t.replace(/_/g, " ");
+  const formatTxType = (t: string) => t === "Stamp_Fee" ? "APC + Stamp Fee" : t.replace(/_/g, " ");
   const formatMethod = (m: string | null) => m ? m.replace(/_/g, " ") : "-";
   const formatAmount = (amt: number, curr: string) => {
     return new Intl.NumberFormat("en-US", { style: "currency", currency: curr }).format(amt);
@@ -259,6 +259,9 @@ export default function AdminPaymentsPage() {
                     <span className="text-muted-foreground">Date</span>
                     <span className="text-zinc-900 dark:text-zinc-100">{format(new Date(selectedTx.createdAt), "MMM d, yyyy")}</span>
                   </div>
+                  {Array.isArray(selectedTx.invoiceItems) && selectedTx.invoiceItems.map((item: { description: string; amount: number }, index: number) => (
+                    <div key={index} className="flex justify-between gap-3 border-b pb-2 text-xs"><span>{item.description}</span><span>{formatAmount(item.amount, selectedTx.currency)}</span></div>
+                  ))}
                   <div className="flex justify-between pt-1">
                     <span className="text-muted-foreground">Amount</span>
                     <span className="font-bold text-navy dark:text-gold text-base">{formatAmount(selectedTx.amount, selectedTx.currency)}</span>
@@ -432,7 +435,7 @@ function Avatar({ name, url }: { name: string; url?: string }) {
                 <SelectItem value="Processing_Fee">Processing Fee</SelectItem>
                 <SelectItem value="First_Year_Fee">First Year Fee</SelectItem>
                 <SelectItem value="Annual_Renewal">Annual Renewal</SelectItem>
-                <SelectItem value="Stamp_Fee">Stamp Fee</SelectItem>
+                <SelectItem value="Stamp_Fee">APC + Stamp Fee</SelectItem>
                 <SelectItem value="APC_Fee">APC Fee</SelectItem>
               </SelectContent>
             </Select>

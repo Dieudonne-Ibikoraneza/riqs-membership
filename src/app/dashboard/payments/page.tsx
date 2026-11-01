@@ -14,6 +14,8 @@ import { applicantServices } from "@/services/applicant.services";
 import { cn } from "@/lib/utils";
 import { PaymentDialog } from "@/components/ui/payment-dialog";
 
+const feeLabel = (type: string) => type === "Stamp_Fee" ? "APC + Stamp Fee" : type.replace(/_/g, " ");
+
 // --- Status Badge Helper ---
 
 function StatusBadge({ status }: { status: string }) {
@@ -86,6 +88,7 @@ export default function Payments() {
     onError: (err: any) => {
       const msg = err?.response?.data?.error || "Failed to submit payment. Please try again.";
       toast.error(msg);
+      queryClient.invalidateQueries({ queryKey: queryKeys.applicant.payments() });
     },
   });
 
@@ -115,7 +118,8 @@ export default function Payments() {
   // made the new unpaid fee look "already covered" and the page wrongly reported "All Fees Up
   // to Date" while the ledger below still listed it as Unpaid. transactions is already
   // newest-first (see getPaymentHistory), so just take the most recent open row.
-  const unpaidTx = transactions.find((tx: any) => tx.status === "Failed")
+  const unpaidTx = transactions.find((tx: any) => tx.upgradeAssessmentId && ["Unpaid", "Failed"].includes(tx.status))
+    || transactions.find((tx: any) => tx.status === "Failed")
     || transactions.find((tx: any) => tx.status === "Unpaid");
 
   const totalPaid = transactions
@@ -156,7 +160,7 @@ export default function Payments() {
   const needsRenewal = isExpired || isExpiringSoon;
 
   if (unpaidTx) {
-    displayDesc = unpaidTx.status === "Failed" ? `${unpaidTx.txType.replace(/_/g, " ")} Failed` : unpaidTx.txType.replace(/_/g, " ") + " Due";
+    displayDesc = unpaidTx.status === "Failed" ? `${feeLabel(unpaidTx.txType)} Failed` : feeLabel(unpaidTx.txType) + " Due";
     displayAmount = `${unpaidTx.currency} ${Number(unpaidTx.amount).toLocaleString()}`;
     defaultTxType = unpaidTx.txType;
     defaultAmountNum = unpaidTx.amount;
@@ -165,7 +169,7 @@ export default function Payments() {
       displayDocName = appPaymentDocName || "Processing Fee Receipt";
       paymentCode = appPaymentDocCode || "Processing_Fee_receipt";
     } else {
-      displayDocName = `${unpaidTx.txType.replace(/_/g, " ")} Receipt`;
+      displayDocName = `${feeLabel(unpaidTx.txType)} Receipt`;
       paymentCode = `${unpaidTx.txType}_receipt`;
     }
   } else if (!hasProcessingFeeTx && !isAppApproved) {
@@ -282,9 +286,10 @@ export default function Payments() {
     const numAmount = defaultAmountNum ? parseFloat(String(defaultAmountNum)) : 1;
 
     submit({
-      applicationId: applicationId,
+      applicationId: unpaidTx?.applicationId || applicationId,
+      transactionId: unpaidTx?.id,
       amount: numAmount,
-      currency: isRwandan ? "RWF" : "USD",
+      currency: unpaidTx?.currency || (isRwandan ? "RWF" : "USD"),
       txType: defaultTxType,
       // Simply "not through our gateway" — this is the manual proof-upload path, and which
       // exact rail (MoMo code, bank transfer, cash) the member used isn't worth asking them
@@ -466,6 +471,18 @@ export default function Payments() {
               </div>
             </div>
 
+            {Array.isArray(unpaidTx?.invoiceItems) && (
+              <div className="rounded-lg border border-gold/30 p-4 space-y-2 text-sm">
+                <p className="font-semibold text-navy dark:text-gold">{unpaidTx.upgradeAssessmentId ? "APC upgrade invoice" : `Annual renewal invoice${unpaidTx.renewalYear ? ` — ${unpaidTx.renewalYear}` : ""}`}</p>
+                {unpaidTx.upgradeAssessmentId && <p className="text-xs text-muted-foreground">Membership payments already cleared are credited toward the required two years.</p>}
+                {unpaidTx.renewalDueAt && <p className="text-xs text-muted-foreground">Pay by {new Date(new Date(unpaidTx.renewalDueAt).getTime() - 1).toLocaleDateString("en-GB", { timeZone: "Africa/Kigali" })}. Late fees add 5% of the original annual fee per overdue month, without compounding. Accounts unpaid for 12 months are deactivated.</p>}
+                {unpaidTx.invoiceItems.map((item: { description: string; amount: number }, index: number) => (
+                  <div key={index} className="flex justify-between gap-4"><span>{item.description}</span><span>{unpaidTx.currency} {Number(item.amount).toLocaleString()}</span></div>
+                ))}
+                <div className="flex justify-between border-t pt-2 font-bold"><span>Total due</span><span>{displayAmount}</span></div>
+              </div>
+            )}
+
             {/* CPD / Annual Report is required for renewal regardless of which payment method
                 is used below, so it's gathered once up front rather than only inside the
                 manual-upload path. Payment only reveals once this step is done — the
@@ -579,9 +596,8 @@ export default function Payments() {
               </div>
             )}
 
-            {/* First-Year Fee: unchanged — Mobile Money and the manual receipt uploader are
-                both always visible together, no CPD gate applies to this fee type. */}
-            {canUpload && isRwandan && defaultTxType === "First_Year_Fee" && data?.application?.id && (
+            {/* Initial membership and approved upgrade invoices support either payment method. */}
+            {canUpload && isRwandan && (defaultTxType === "First_Year_Fee" || (defaultTxType === "Stamp_Fee" && unpaidTx?.upgradeAssessmentId)) && data?.application?.id && (
               <div className="mt-2 pt-5 border-t border-gold/20">
                 <Button
                   type="button"
@@ -880,7 +896,10 @@ export default function Payments() {
                         })}
                       </td>
                       <td className="px-5 py-4 text-sm">
-                        {tx.txType.replace(/_/g, " ")}
+                        {feeLabel(tx.txType)}
+                        {Array.isArray(tx.invoiceItems) && tx.invoiceItems.map((item: { description: string; amount: number }, index: number) => (
+                          <div key={index} className="text-xs text-muted-foreground mt-1">{item.description}: {tx.currency} {Number(item.amount).toLocaleString()}</div>
+                        ))}
                       </td>
                       <td className="px-5 py-4 text-sm text-zinc-600 dark:text-zinc-400">
                         {tx.paymentMethod?.replace(/_/g, " ") || "-"}
@@ -914,7 +933,7 @@ export default function Payments() {
           defaultPhone={data?.profile?.phoneNumber || ""}
           applicationId={data.application.id}
           allowManual={false}
-          initiate={(mobilephone) => applicantServices.initiateAnnualRenewalPayment({ mobilephone, cpdDocumentUrl: gatewayCpdDocId || "" })}
+          initiate={(mobilephone) => applicantServices.initiateAnnualRenewalPayment({ mobilephone, cpdDocumentUrl: gatewayCpdDocId || "", expectedAmount: Number(defaultAmountNum) })}
           checkStatus={(transactionId) => applicantServices.getAnnualRenewalPaymentStatus(transactionId)}
           onSuccess={() => {
             toast.success("Payment confirmed — your membership has been renewed!");
@@ -937,32 +956,35 @@ export default function Payments() {
         />
       )}
 
-      {/* First-year fee: covers both a brand-new membership's first-year fee and a
-          mentorship/APC upgrade's pending-upgrade fee — both share the same txType. */}
-      {data?.application?.id && isRwandan && defaultTxType === "First_Year_Fee" && (
+      {/* Pay the full initial membership or APC upgrade invoice through the gateway. */}
+      {data?.application?.id && isRwandan && (defaultTxType === "First_Year_Fee" || (defaultTxType === "Stamp_Fee" && unpaidTx?.upgradeAssessmentId)) && (
         <PaymentDialog
           open={showRenewalDialog}
           onOpenChange={(next) => {
             setShowRenewalDialog(next);
             if (!next) queryClient.invalidateQueries({ queryKey: queryKeys.applicant.payments() });
           }}
-          title="Pay First-Year Membership Fee"
-          description="Complete your first-year membership fee to activate your new membership class."
+          title={defaultTxType === "Stamp_Fee" ? "Pay APC + Stamp Fee Invoice" : "Pay First-Year Membership Fee"}
+          description={defaultTxType === "Stamp_Fee" ? "Pay the APC + Stamp Fee and any unpaid membership year before your assessment can be scheduled. Your upgrade still requires council approval." : "Complete your annual membership fee to activate your membership class."}
           amount={Number(defaultAmountNum) || 0}
           currency={unpaidTx?.currency || (isRwandan ? "RWF" : "USD")}
           defaultPhone={data?.profile?.phoneNumber || ""}
           applicationId={data.application.id}
           allowManual={false}
-          initiate={(mobilephone) => applicantServices.initiateFirstYearFeePayment({ mobilephone })}
-          checkStatus={(transactionId) => applicantServices.getFirstYearFeePaymentStatus(transactionId)}
+          initiate={(mobilephone) => defaultTxType === "Stamp_Fee"
+            ? applicantServices.initiateUpgradeFeePayment({ mobilephone, transactionId: unpaidTx.id, expectedAmount: Number(defaultAmountNum) })
+            : applicantServices.initiateFirstYearFeePayment({ mobilephone })}
+          checkStatus={(transactionId) => defaultTxType === "Stamp_Fee"
+            ? applicantServices.getUpgradeFeePaymentStatus(transactionId)
+            : applicantServices.getFirstYearFeePaymentStatus(transactionId)}
           onSuccess={() => {
-            toast.success("Payment confirmed — your membership upgrade is now active!");
+            toast.success(defaultTxType === "Stamp_Fee" ? "APC invoice paid. Scheduling requires cleared fees; your upgrade still requires council approval." : "Payment confirmed — your membership is now active!");
             queryClient.invalidateQueries({ queryKey: queryKeys.applicant.payments() });
             queryClient.invalidateQueries({ queryKey: queryKeys.applicant.profile() });
             setShowRenewalDialog(false);
           }}
-          successMessage="Payment confirmed — your membership upgrade is now active!"
-          priorFailureReason={unpaidTx?.status === "Failed" && unpaidTx?.txType === "First_Year_Fee" ? unpaidTx.rejectionReason : null}
+          successMessage={defaultTxType === "Stamp_Fee" ? "APC invoice paid. Your assessment can be scheduled once all required fees are cleared." : "Payment confirmed — your membership is now active!"}
+          priorFailureReason={unpaidTx?.status === "Failed" && ["First_Year_Fee", "Stamp_Fee"].includes(unpaidTx?.txType) ? unpaidTx.rejectionReason : null}
         />
       )}
 

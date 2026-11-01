@@ -85,7 +85,6 @@ export default function SettingsPage() {
     category_code: "",
     processing_fee: 0,
     currency: "RWF",
-    first_year_fee: 0,
     annual_renewal_fee: 0,
     stamp_fee: 0,
     supported_honors: [],
@@ -162,7 +161,6 @@ export default function SettingsPage() {
         category_code: "",
         processing_fee: 0,
         currency: "RWF",
-        first_year_fee: 0,
         annual_renewal_fee: 0,
         stamp_fee: 0,
         supported_honors: [],
@@ -627,16 +625,14 @@ export default function SettingsPage() {
                         <Input type="number" className="mt-1" value={draft.processing_fee ?? 0} onChange={(e) => updateDraftField("processing_fee", parseFloat(e.target.value) || 0)} />
                       </div>
                       <div>
-                        <Label className="text-[11px] font-bold text-navy">First Year Fee</Label>
-                        <Input type="number" className="mt-1" value={draft.first_year_fee ?? 0} onChange={(e) => updateDraftField("first_year_fee", parseFloat(e.target.value) || 0)} />
+                        <Label className="text-[11px] font-bold text-navy">Annual Membership Fee</Label>
+                        <Input type="number" className="mt-1" min="0" value={draft.annual_renewal_fee ?? 0} onChange={(e) => updateDraftField("annual_renewal_fee", parseFloat(e.target.value) || 0)} />
+                        <p className="mt-1 text-xs text-muted-foreground">Applies to the first year and every annual renewal.</p>
                       </div>
                       <div>
-                        <Label className="text-[11px] font-bold text-navy">Annual Renewal</Label>
-                        <Input type="number" className="mt-1" value={draft.annual_renewal_fee ?? 0} onChange={(e) => updateDraftField("annual_renewal_fee", parseFloat(e.target.value) || 0)} />
-                      </div>
-                      <div>
-                        <Label className="text-[11px] font-bold text-navy">APC Stamp Fee</Label>
-                        <Input type="number" className="mt-1" value={draft.stamp_fee ?? 0} onChange={(e) => updateDraftField("stamp_fee", parseFloat(e.target.value) || 0)} />
+                        <Label className="text-[11px] font-bold text-navy">APC + Stamp Fee</Label>
+                        <Input type="number" className="mt-1" min="0" value={draft.stamp_fee ?? 0} onChange={(e) => updateDraftField("stamp_fee", parseFloat(e.target.value) || 0)} />
+                        <p className="mt-1 text-xs text-muted-foreground">Charged when upgrading into this Professional or Technologist category.</p>
                       </div>
                     </div>
                   </div>
@@ -893,18 +889,14 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="grid gap-3 grid-cols-3">
+            <div className="grid gap-3 grid-cols-2">
               <div>
-                <Label className="text-[11px] font-bold text-navy">First Year Fee</Label>
-                <Input type="number" className="mt-1" value={newCategory.first_year_fee} onChange={(e) => setNewCategory({...newCategory, first_year_fee: parseFloat(e.target.value) || 0})} />
+                <Label className="text-[11px] font-bold text-navy">Annual Membership Fee</Label>
+                <Input type="number" className="mt-1" min="0" value={newCategory.annual_renewal_fee} onChange={(e) => setNewCategory({...newCategory, annual_renewal_fee: parseFloat(e.target.value) || 0})} />
               </div>
               <div>
-                <Label className="text-[11px] font-bold text-navy">Annual Subscription</Label>
-                <Input type="number" className="mt-1" value={newCategory.annual_renewal_fee} onChange={(e) => setNewCategory({...newCategory, annual_renewal_fee: parseFloat(e.target.value) || 0})} />
-              </div>
-              <div>
-                <Label className="text-[11px] font-bold text-navy">APC Stamp Fee</Label>
-                <Input type="number" className="mt-1" value={newCategory.stamp_fee} onChange={(e) => setNewCategory({...newCategory, stamp_fee: parseFloat(e.target.value) || 0})} />
+                <Label className="text-[11px] font-bold text-navy">APC + Stamp Fee</Label>
+                <Input type="number" className="mt-1" min="0" value={newCategory.stamp_fee} onChange={(e) => setNewCategory({...newCategory, stamp_fee: parseFloat(e.target.value) || 0})} />
               </div>
             </div>
 

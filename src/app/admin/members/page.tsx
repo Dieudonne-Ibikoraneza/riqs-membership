@@ -753,6 +753,7 @@ export default function AdminMembers() {
                         )}
                         {formatLabel(m.status)}
                       </Badge>
+                      {m.renewalDeactivatedAt && <Badge variant="outline" className="mt-1.5 border-red-200 bg-red-50 text-red-800 dark:bg-red-950/30 dark:text-red-300">Deactivated — renewal overdue</Badge>}
                       {m.isLocked && (
                         <Badge
                           variant="outline"

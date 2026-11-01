@@ -211,6 +211,12 @@ export async function getAuditLogs(
 }
 
 export interface AdminPaymentTransaction {
+  renewalYear?: number | null;
+  renewalDueAt?: string | null;
+  renewalBaseAmount?: number | string | null;
+  lateFeeMonths?: number;
+  lateFeeAmount?: number | string;
+  invoiceItems?: { description: string; quantity: number; unitAmount: number; amount: number }[] | null;
   id: string;
   amount: number;
   currency: string;

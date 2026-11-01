@@ -31,6 +31,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { ApcPaymentNotice } from "@/components/apc-payment-notice";
 import { MonthYearPicker } from "@/components/ui/month-picker";
 import { getAllApc, scheduleApc, gradeApc, bulkScheduleApc } from "@/lib/api/admin";
 import { useAuth } from "@/lib/auth";
@@ -91,7 +92,9 @@ export default function ApcPage() {
   const [bulkScheduleDialog, setBulkScheduleDialog] = useState(false);
   const [selectedAssessments, setSelectedAssessments] = useState<Set<string>>(new Set());
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
   const [scheduleForm, setScheduleForm] = useState({ periodStart: "", periodEnd: "" });
+  const [bulkScheduleErrors, setBulkScheduleErrors] = useState<string[]>([]);
   const [bulkScheduleForm, setBulkScheduleForm] = useState({ periodStart: "", periodEnd: "" });
   const [gradeForm, setGradeForm] = useState({ status: "Passed", score: "", notes: "" });
 
@@ -109,6 +112,7 @@ export default function ApcPage() {
 
   const handleSchedule = async () => {
     if (!scheduleForm.periodStart) return toast.error("Please select an assessment period.");
+    setScheduleError("");
     setIsSubmitting(true);
     try {
       await scheduleApc({
@@ -121,7 +125,9 @@ export default function ApcPage() {
       setScheduleForm({ periodStart: "", periodEnd: "" });
       queryClient.invalidateQueries({ queryKey: ["apcAll"] });
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Failed to schedule APC board.");
+      const message = err?.response?.data?.error || "Failed to schedule APC board.";
+      setScheduleError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -142,27 +148,40 @@ export default function ApcPage() {
     setSelectedAssessments(allSelected ? new Set() : new Set(selectableIds));
   };
 
+  const showBulkFailures = (results: { applicationId: string; success: boolean; error?: string }[] = []) => {
+    const failures = results.filter(result => !result.success);
+    setBulkScheduleErrors(failures.map(result => {
+      const row = assessments.find(a => a.application.id === result.applicationId);
+      return `${row?.member?.fullName || "Candidate"}: ${result.error || "Assessment could not be scheduled."}`;
+    }));
+    setSelectedAssessments(new Set(assessments.filter(a => failures.some(result => result.applicationId === a.application.id)).map(a => a.id)));
+    return failures.length;
+  };
+
   const handleBulkSchedule = async () => {
     if (!bulkScheduleForm.periodStart) return toast.error("Please select an assessment period.");
+    setBulkScheduleErrors([]);
     setIsSubmitting(true);
     try {
       const result = await bulkScheduleApc({
-        applicationIds: assessments
-          .filter((a) => selectedAssessments.has(a.id))
-          .map((a) => a.application.id),
+        applicationIds: assessments.filter(a => selectedAssessments.has(a.id)).map(a => a.application.id),
         assessmentPeriodStart: bulkScheduleForm.periodStart,
         assessmentPeriodEnd: bulkScheduleForm.periodEnd || undefined,
       });
-      toast.success(result.message || "Assessments scheduled successfully.");
-      setBulkScheduleDialog(false);
-      setBulkScheduleForm({ periodStart: "", periodEnd: "" });
-      setSelectedAssessments(new Set());
+      const failed = showBulkFailures(result.results);
+      if (failed) toast.warning(result.message || "Some candidates could not be scheduled. See the payment requirements below.");
+      else {
+        toast.success(result.message || "Assessments scheduled successfully.");
+        setBulkScheduleDialog(false);
+        setBulkScheduleForm({ periodStart: "", periodEnd: "" });
+      }
       queryClient.invalidateQueries({ queryKey: ["apcAll"] });
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Failed to bulk schedule assessments.");
-    } finally {
-      setIsSubmitting(false);
-    }
+      const body = err?.response?.data;
+      if (body?.results) showBulkFailures(body.results);
+      else setBulkScheduleErrors([body?.error || "Failed to bulk schedule assessments."]);
+      toast.error(body?.error || "Failed to bulk schedule assessments.");
+    } finally { setIsSubmitting(false); }
   };
 
   const handleGrade = async () => {
@@ -260,7 +279,7 @@ export default function ApcPage() {
             <Button
               size="sm"
               className="bg-navy text-white hover:bg-navy/90 shrink-0"
-              onClick={() => setBulkScheduleDialog(true)}
+              onClick={() => { setBulkScheduleErrors([]); setBulkScheduleDialog(true); }}
             >
               <Calendar className="mr-2 h-4 w-4" />
               Schedule {selectedAssessments.size} Selected
@@ -396,7 +415,7 @@ export default function ApcPage() {
                             <Button
                               size="sm"
                               className="h-7 text-xs bg-gold text-[#1a1a1a] hover:bg-gold/90 border-none font-bold"
-                              onClick={() => { setScheduleDialog(apc); setScheduleForm({ periodStart: "", periodEnd: "" }); }}
+                              onClick={() => { setScheduleError(""); setScheduleDialog(apc); setScheduleForm({ periodStart: "", periodEnd: "" }); }}
                             >
                               Schedule Board
                             </Button>
@@ -434,6 +453,7 @@ export default function ApcPage() {
           <DialogHeader>
             <DialogTitle>Schedule APC Board Assessment</DialogTitle>
           </DialogHeader>
+          <ApcPaymentNotice error={scheduleError} />
           {scheduleDialog && (
             <div className="space-y-1 py-1 mb-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
               <p className="font-semibold text-sm text-navy dark:text-white">{scheduleDialog.member?.fullName}</p>
@@ -478,6 +498,8 @@ export default function ApcPage() {
           <DialogHeader>
             <DialogTitle>Bulk Schedule APC Boards</DialogTitle>
           </DialogHeader>
+          <ApcPaymentNotice />
+          {bulkScheduleErrors.length > 0 && <div className="max-h-48 overflow-y-auto space-y-2">{bulkScheduleErrors.map((error, index) => <ApcPaymentNotice key={index} error={error} />)}</div>}
           <div className="space-y-1 py-1 mb-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
             <p className="font-semibold text-sm text-navy dark:text-white">{selectedAssessments.size} candidate{selectedAssessments.size !== 1 ? "s" : ""} selected</p>
             <p className="text-xs text-muted-foreground">All selected candidates will be assigned the same assessment period.</p>
@@ -574,7 +596,7 @@ export default function ApcPage() {
             <p className="text-xs text-amber-700 dark:text-amber-400 font-medium p-3 bg-amber-50 dark:bg-amber-950/20 rounded-lg border border-amber-200 dark:border-amber-900/50">
               This does not finalize anything yet — it stages the grade as "Pending Approval". An Admin or Approver still needs to confirm it
               {gradeForm.status === "Passed"
-                ? " before the candidate's upgrade is approved, their first-year fee is invoiced, and they're emailed the results."
+                ? " before the candidate's upgrade is approved, their prepaid APC invoice is checked, and they're emailed the results."
                 : gradeForm.status === "Failed" ? " before the candidate is emailed the results." : " before it takes effect."}
             </p>
           </div>

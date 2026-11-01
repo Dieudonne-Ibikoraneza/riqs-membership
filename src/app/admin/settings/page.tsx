@@ -44,6 +44,9 @@ import {
   X,
   ShieldAlert,
 } from "lucide-react";
+import { RichTextEditor } from "@/components/RichTextEditor";
+import { CategoryDescription } from "@/components/CategoryDescription";
+import { sanitizeRichText } from "@/lib/rich-text";
 import { toast } from "sonner";
 
 export default function SettingsPage() {
@@ -83,6 +86,7 @@ export default function SettingsPage() {
     entity_type: "Individual",
     category_name: "",
     category_code: "",
+    description: "",
     processing_fee: 0,
     currency: "RWF",
     annual_renewal_fee: 0,
@@ -159,6 +163,7 @@ export default function SettingsPage() {
         entity_type: "Individual",
         category_name: "",
         category_code: "",
+        description: "",
         processing_fee: 0,
         currency: "RWF",
         annual_renewal_fee: 0,
@@ -602,6 +607,16 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
+                  <div className="space-y-2">
+                    <Label htmlFor="category-description" className="text-xs font-bold text-navy">Category Description</Label>
+                    <p className="text-xs text-muted-foreground">Shown to applicants when they select this category. Include guidance, requirements, lists, and useful links.</p>
+                    <RichTextEditor key={activeId} id="category-description" value={draft.description || ""} onChange={(html) => updateDraftField("description", html)} sanitizeContent={sanitizeRichText} placeholder="Describe this membership category..." />
+                    <details className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+                      <summary className="cursor-pointer text-xs font-semibold text-navy dark:text-gold">Applicant preview</summary>
+                      <CategoryDescription key={`${activeId}-preview`} html={draft.description || ""} className="mt-3" />
+                    </details>
+                  </div>
+
                   <hr className="border-zinc-100 dark:border-zinc-800" />
 
                   {/* Pricing Matrix */}
@@ -827,7 +842,7 @@ export default function SettingsPage() {
 
       {/* CREATE DIALOG MODAL */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="max-w-md bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 shadow-xl rounded-lg">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 shadow-xl rounded-lg">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-navy flex items-center gap-1.5"><Plus className="h-5 w-5 text-gold" /> Create Membership Category</DialogTitle>
           </DialogHeader>
@@ -841,6 +856,12 @@ export default function SettingsPage() {
                 <Label className="text-[11px] font-bold text-navy">Category Code</Label>
                 <Input placeholder="e.g. GQST" className="mt-1" value={newCategory.category_code} onChange={(e) => setNewCategory({...newCategory, category_code: e.target.value})} />
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="new-category-description" className="text-[11px] font-bold text-navy">Category Description</Label>
+              <p className="text-xs text-muted-foreground">Shown to applicants when this category is selected.</p>
+              <RichTextEditor id="new-category-description" value={newCategory.description} onChange={(html) => setNewCategory(current => ({ ...current, description: html }))} sanitizeContent={sanitizeRichText} placeholder="Describe this membership category..." />
             </div>
 
             <div className="grid gap-3 grid-cols-2">

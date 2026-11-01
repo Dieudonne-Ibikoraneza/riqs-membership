@@ -4,6 +4,7 @@ export interface Category {
   id: string;
   category_name: string;
   category_code: string;
+  description?: string;
   processing_fee: string | number;
   first_year_fee: string | number;
   annual_renewal_fee: string | number;

@@ -59,7 +59,8 @@ import { PaymentDialog } from "@/components/ui/payment-dialog";
 import PDFViewer from "@/components/ui/pdf-viewer";
 import ImageViewer from "@/components/ui/image-viewer";
 import { axiosClient } from "@/lib/axiosClient";
-import { getGraduateApplicationRoute, isGraduateApplicationCategory } from "@/lib/application-categories";
+import { CategoryDescription } from "@/components/CategoryDescription";
+import { isGraduateApplicationCategory } from "@/lib/application-categories";
 
 // ─── Status Banner ──────────────────────────────────────────────────────────
 const STATUS_CONFIG: Record<string, {
@@ -260,7 +261,7 @@ export default function Application() {
         .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
 
   // Fetch categories
-  const { data: categories } = useQuery({
+  const { data: categories, isLoading: categoriesLoading, error: categoriesError, refetch: refetchCategories } = useQuery({
     queryKey: queryKeys.public.categories(),
     queryFn: () => publicServices.getCategories(),
   });
@@ -543,72 +544,29 @@ export default function Application() {
     );
   }, [categories, data.practiceLocation, data.entityType, data.categoryName]);
 
-  // Display list for Category step (fallback to hardcoded if backend empty)
-  const categoriesList = useMemo(() => {
-    if (filteredCategories.length > 0) {
-      return filteredCategories.map((c: any) => ({ id: c.id, name: getGraduateApplicationRoute(c)?.title || c.category_name }));
-    }
-    // Fallback hardcoded (used only while the categories query is still loading /
-    // unavailable — the ids here are placeholders and are never persisted; the
-    // auto-save is guarded to only send real category UUIDs).
-    if (data.entityType === "Individual") {
-      if (data.practiceLocation === "Non_Rwandan") {
-        return [
-          { id: "", name: "Non-Rwandan Quantity Surveying Technologist", category_code: "F-TcQS" },
-          { id: "", name: "Non-Rwandan Professional Quantity Surveyor", category_code: "F-PrQS" },
-        ];
-      }
-      return [
-        { id: "GrQST", name: "Graduate QS Technologist", category_code: "GrQST" },
-        { id: "GrQS", name: "Graduate QS", category_code: "GrQS" },
-      ];
-    } else {
-      if (data.practiceLocation === "Rwandan") {
-        return [
-          { id: "", name: "Small Firm - Annual turnover less than 50 Million RWF" },
-          { id: "", name: "Medium Firm - Annual turnover between 50-100 Million RWF" },
-          { id: "", name: "Large Firm - Annual turnover above 100 Million RWF" },
-        ];
-      } else {
-        return [
-          { id: "", name: "Small Firm - Annual turnover less than 100,000 USD" },
-          { id: "", name: "Medium Firm - Annual turnover between 100,000-500,000 USD" },
-          { id: "", name: "Large Firm - Annual turnover above 500,000 USD" },
-        ];
-      }
-    }
-  }, [filteredCategories, data.entityType, data.practiceLocation]);
+  // Display exactly the names and descriptions configured by the administrator.
+  const categoriesList = useMemo(() => filteredCategories.map((category: any) => ({
+    id: category.id,
+    name: category.category_name || category.categoryName,
+    category_code: category.category_code || category.categoryCode,
+    description: category.description || ""
+  })), [filteredCategories]);
 
-  // Reconcile a non-UUID categoryId (e.g. a placeholder code left over from the
-  // offline fallback list, or a poisoned localStorage draft from before this fix)
-  // against the real categories once they load, so drafts start auto-saving again.
+  // Refresh names in saved drafts as well as legacy category-code selections.
   useEffect(() => {
-    if (!hasLoaded || isValidCategoryId(data.categoryId)) return;
-    if (!filteredCategories.length) return;
+    if (!hasLoaded || !filteredCategories.length) return;
     const legacy = String(data.categoryId || "");
-    const match = filteredCategories.find(
-      (c: any) =>
-        c.category_code === legacy ||
-        c.categoryCode === legacy ||
-        c.category_name === data.categoryName ||
-        c.categoryName === data.categoryName
-    );
-    if (match?.id) {
-      setData((d: any) => ({
-        ...d,
-        categoryId: match.id,
-        categoryName: getGraduateApplicationRoute(match)?.title || match.category_name || d.categoryName,
-      }));
+    const match = filteredCategories.find((category: any) => category.id === legacy)
+      || filteredCategories.find((category: any) => category.category_code === legacy || category.categoryCode === legacy)
+      || (isValidCategoryId(legacy) ? undefined : filteredCategories.find((category: any) => category.category_name === data.categoryName || category.categoryName === data.categoryName));
+    if (!match?.id) return;
+    const name = match.category_name;
+    if (data.categoryId !== match.id || data.categoryName !== name) {
+      setData((current: any) => ({ ...current, categoryId: match.id, categoryName: name }));
     }
   }, [hasLoaded, filteredCategories, data.categoryId, data.categoryName]);
 
-  const selectedGraduateRoute = useMemo(
-    () => getGraduateApplicationRoute(
-      categories?.find((c: any) => c.id === data.categoryId) ||
-      categoriesList.find((c: any) => c.id === data.categoryId)
-    ),
-    [categories, categoriesList, data.categoryId]
-  );
+  const selectedCategory = useMemo(() => categoriesList.find((category: any) => category.id === data.categoryId), [categoriesList, data.categoryId]);
 
   const updateLocation = (loc: string) => {
     setCachedCategory(prev => ({
@@ -1151,7 +1109,10 @@ export default function Application() {
               data={data}
               setData={setData}
               categoriesList={categoriesList}
-              selectedGraduateRoute={selectedGraduateRoute}
+              selectedCategory={selectedCategory}
+              categoriesLoading={categoriesLoading}
+              categoriesError={Boolean(categoriesError)}
+              retryCategories={() => refetchCategories()}
               documentChecklist={documentChecklist}
               currentStepName={currentStepName}
               updateLocation={updateLocation}
@@ -1191,7 +1152,10 @@ export default function Application() {
       data={data}
       setData={setData}
       categoriesList={categoriesList}
-      selectedGraduateRoute={selectedGraduateRoute}
+      selectedCategory={selectedCategory}
+      categoriesLoading={categoriesLoading}
+      categoriesError={Boolean(categoriesError)}
+      retryCategories={() => refetchCategories()}
       documentChecklist={documentChecklist}
       currentStepName={currentStepName}
       updateLocation={updateLocation}
@@ -1247,7 +1211,7 @@ export default function Application() {
 
 // ─── Wizard Content (extracted for reuse) ────────────────────────────────────
 function WizardContent({
-  step, STEPS, pct, data, setData, categoriesList, selectedGraduateRoute, documentChecklist,
+  step, STEPS, pct, data, setData, categoriesList, selectedCategory, categoriesLoading, categoriesError, retryCategories, documentChecklist,
   currentStepName, updateLocation, updateEntity, addMentor, removeMentor,
   appId, isSaving, addEduMutation, delEduMutation, addEmpMutation, delEmpMutation, mentorshipMutation, delMentorMutation,
   submitMutation, submit, next, back, saveStatus, documents, goToStep, reviewerNotes, competencies, profilePhotoUrl
@@ -1702,45 +1666,34 @@ function WizardContent({
                 <div className="grid gap-6 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Assessment Category <span className="text-red-500">*</span></Label>
-                    <Select
-                      value={data.categoryId}
-                      onValueChange={(val) => {
-                        const cat = categoriesList.find((c: any) => c.id === val || c.category_code === val || c.name === val);
-                        setData({ ...data, categoryId: val, categoryName: cat?.name || "" });
-                      }}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select a category" />
-                      </SelectTrigger>
-                    <SelectContent>
-                        {categoriesList.map((c: any) => (
-                          <SelectItem key={c.id || c.category_code || c.name} value={c.id || c.category_code || c.name}>
-                            {c.name}
-                          </SelectItem>
-                        ))}
+                    <Select value={data.categoryId} disabled={categoriesLoading || !categoriesList.length} onValueChange={(id) => {
+                      const category = categoriesList.find((item: any) => item.id === id);
+                      setData({ ...data, categoryId: id, categoryName: category?.name || "" });
+                    }}>
+                      <SelectTrigger className="w-full"><SelectValue placeholder={categoriesLoading ? "Loading categories..." : "Select a category"} /></SelectTrigger>
+                      <SelectContent>
+                        {categoriesList.map((category: any) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
-                    {selectedGraduateRoute && (
-                      <div className="mt-4 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
-                        <div className="flex items-start gap-2">
-                          <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
-                          <div className="space-y-2">
-                            <p className="font-semibold">{selectedGraduateRoute.title} requirements</p>
-                            <p>{selectedGraduateRoute.requirement}</p>
-                            <p>{selectedGraduateRoute.description} Your membership starts at graduate level and requires mentorship and practical experience.</p>
-                            <p><span className="font-semibold">Upgrade path:</span> {selectedGraduateRoute.upgrade}</p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    {categoriesError && <div role="alert" className="text-sm text-red-600"><p>Categories could not be loaded. Please try again.</p><Button type="button" variant="outline" size="sm" className="mt-2" onClick={retryCategories}>Retry loading categories</Button></div>}
+                    {!categoriesLoading && !categoriesError && !categoriesList.length && <p className="text-sm text-muted-foreground">No categories are currently available for this location and entity type. Please contact the Secretariat.</p>}
                     {data.entityType === "Individual" && (
                       <p className="text-xs text-muted-foreground pt-1 leading-normal font-sans">
-                        {data.practiceLocation === "Non_Rwandan"
-                          ? "Non-Rwandan individuals apply directly under the Technologist or Professional category."
-                          : "Applications are currently accepted only through one of the two graduate routes above."}
+                        {data.practiceLocation === "Non_Rwandan" ? "Non-Rwandan individuals apply directly under the Technologist or Professional category." : "Applications are currently accepted through the graduate membership categories."}
                       </p>
                     )}
                   </div>
+                  {selectedCategory && (
+                    <aside aria-label="Selected category description" className="self-start rounded-md border border-blue-200 bg-blue-50 p-4 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+                      <div className="flex items-start gap-2">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700 dark:text-blue-300" />
+                        <div className="min-w-0 flex-1 space-y-3">
+                          <h3 className="text-sm font-semibold">{selectedCategory.name}</h3>
+                          {selectedCategory.description ? <CategoryDescription key={selectedCategory.id} html={selectedCategory.description} /> : <p className="text-sm">No description has been provided for this category yet.</p>}
+                        </div>
+                      </div>
+                    </aside>
+                  )}
                 </div>
               )}
 

@@ -15,6 +15,7 @@ export interface Category {
   entity_type: 'Individual' | 'Firm';
   category_name: string;
   category_code: string;
+  description: string;
   processing_fee: number;
   currency: string;
   annual_renewal_fee: number;

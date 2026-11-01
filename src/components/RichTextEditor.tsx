@@ -16,28 +16,37 @@ import {
   Heading2,
   Undo2,
   Redo2,
+  Quote,
+  Unlink,
+  RemoveFormatting,
 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { safeRichTextUrl } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 
 export function RichTextEditor({
   value,
   onChange,
   placeholder,
+  id,
+  sanitizeContent,
 }: {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
+  id?: string;
+  sanitizeContent?: (html: string) => string;
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
   const [isEmpty, setIsEmpty] = useState(!value);
@@ -62,6 +71,7 @@ export function RichTextEditor({
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkText, setLinkText] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
+  const [linkError, setLinkError] = useState("");
   const savedSelectionRef = useRef<Range | null>(null);
 
   const lastHtmlRef = useRef(value);
@@ -69,12 +79,12 @@ export function RichTextEditor({
   useEffect(() => {
     if (editorRef.current) {
       if (editorRef.current.innerHTML === "" || value !== lastHtmlRef.current) {
-        editorRef.current.innerHTML = value || "<p><br></p>";
+        editorRef.current.innerHTML = (sanitizeContent ? sanitizeContent(value) : value) || "<p><br></p>";
         lastHtmlRef.current = value;
         setIsEmpty(!value || value === "<br>" || value === "<p><br></p>");
       }
     }
-  }, [value]);
+  }, [value, sanitizeContent]);
 
   const handleInput = useCallback(() => {
     if (editorRef.current) {
@@ -174,21 +184,21 @@ export function RichTextEditor({
     }
     setLinkText(selectedText);
     setLinkUrl("");
+    setLinkError("");
     setLinkDialogOpen(true);
   };
 
   const handleInsertLink = () => {
+    const url = safeRichTextUrl(linkUrl);
+    if (!url) { setLinkError("Enter an http, https, email, telephone, or site-relative link."); return; }
+    editorRef.current?.focus();
     restoreSelection();
-    if (!linkUrl) {
-      setLinkDialogOpen(false);
-      return;
-    }
-    const text = linkText.trim() || linkUrl.trim();
-    const url = linkUrl.trim();
-    
-    // Formatting link tag cleanly
-    const linkHtml = `<a href="${url}" target="_blank" class="text-blue-600 underline hover:text-blue-800">${text}</a>`;
-    exec("insertHTML", linkHtml);
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = linkText.trim() || url;
+    exec("insertHTML", link.outerHTML);
     setLinkDialogOpen(false);
   };
 
@@ -212,9 +222,10 @@ export function RichTextEditor({
     <button
       type="button"
       title={title}
+      aria-label={title}
       disabled={disabled}
-      onMouseDown={(e) => {
-        e.preventDefault();
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
         if (disabled) return;
         if (onClick) onClick();
         else if (cmd) exec(cmd, val);
@@ -234,7 +245,7 @@ export function RichTextEditor({
   return (
     <div className="rounded-md border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-white dark:bg-zinc-950">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/50 px-2 py-1.5">
+      <div role="toolbar" aria-label="Text formatting" className="flex flex-wrap items-center gap-0.5 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/50 px-2 py-1.5">
         <ToolBtn icon={Undo2} cmd="undo" title="Undo" disabled={!canUndo} />
         <ToolBtn icon={Redo2} cmd="redo" title="Redo" disabled={!canRedo} />
         <div className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" />
@@ -275,7 +286,10 @@ export function RichTextEditor({
         <ToolBtn icon={AlignCenter} cmd="justifyCenter" title="Align center" />
         <ToolBtn icon={AlignRight} cmd="justifyRight" title="Align right" />
         <div className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" />
+        <ToolBtn icon={Quote} cmd="formatBlock" val="blockquote" title="Block quote" />
         <ToolBtn icon={Link2} title="Insert link" onClick={handleLinkClick} />
+        <ToolBtn icon={Unlink} cmd="unlink" title="Remove link" />
+        <ToolBtn icon={RemoveFormatting} cmd="removeFormat" title="Clear formatting" />
       </div>
 
       {/* Editable Area */}
@@ -287,6 +301,17 @@ export function RichTextEditor({
         )}
         <div
           ref={editorRef}
+          id={id}
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Rich text description"
+          onPaste={sanitizeContent ? (event) => {
+            event.preventDefault();
+            const html = event.clipboardData.getData("text/html");
+            if (html) exec("insertHTML", sanitizeContent(html));
+            else exec("insertText", event.clipboardData.getData("text/plain"));
+          } : undefined}
+          onDrop={sanitizeContent ? (event) => event.preventDefault() : undefined}
           contentEditable
           suppressContentEditableWarning
           className="min-h-[280px] max-h-[500px] overflow-y-auto px-4 py-3 text-sm leading-relaxed outline-none focus:ring-0 prose prose-sm prose-zinc dark:prose-invert max-w-none [&_p]:mb-4 [&_ul]:mb-4 [&_ol]:mb-4 [&_li]:mb-2 [&_h1]:mb-4 [&_h2]:mb-4 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-navy [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-navy [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-blue-600 [&_a]:underline"
@@ -298,6 +323,7 @@ export function RichTextEditor({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="text-navy">Insert Link</DialogTitle>
+            <DialogDescription>Enter the text and web, email, telephone, or site-relative address to link to.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
@@ -319,6 +345,7 @@ export function RichTextEditor({
               />
             </div>
           </div>
+          {linkError && <p role="alert" className="text-sm text-red-600">{linkError}</p>}
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="outline">Cancel</Button>

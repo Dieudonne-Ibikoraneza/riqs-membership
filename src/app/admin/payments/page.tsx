@@ -267,7 +267,7 @@ export default function AdminPaymentsPage() {
                   </div>
                   <div className="flex justify-between border-b border-zinc-50 pb-2 dark:border-zinc-800/60">
                     <span className="text-muted-foreground">Type</span>
-                    <span className="text-zinc-900 dark:text-zinc-100">{formatTxType(selectedTx.txType)}</span>
+                    <span className="text-zinc-900 dark:text-zinc-100">{selectedTx.categoryActivationAssessmentId ? "New Category Annual Fee" : formatTxType(selectedTx.txType)}</span>
                   </div>
                   <div className="flex justify-between border-b border-zinc-50 pb-2 dark:border-zinc-800/60">
                     <span className="text-muted-foreground">Method</span>
@@ -578,7 +578,7 @@ function Avatar({ name, url }: { name: string; url?: string }) {
                       </td>
                       <td className="px-5 py-4 text-sm">
                         <div className="flex flex-col items-start gap-1">
-                          <span>{formatTxType(tx.txType)}</span>
+                          <span>{tx.categoryActivationAssessmentId ? "New Category Annual Fee" : formatTxType(tx.txType)}</span>
                           {tx.txType === "Annual_Renewal" && Boolean(tx.clearedAt) && tx.status === "Pending_Verification" && (
                             <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-400">
                               CPD review needed

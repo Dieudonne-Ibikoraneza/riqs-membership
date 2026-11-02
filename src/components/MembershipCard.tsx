@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { certificateSignatoriesKey, getCertificateSignatories } from "@/services/certificateSignatory.services";
 import { Button } from "@/components/ui/button";
 import { RotateCw, Globe, Mail, Phone, Loader2, Printer } from "lucide-react";
 import { type ApplicantProfileResponse, applicantServices } from "@/services/applicant.services";
@@ -46,6 +48,17 @@ const mark = "/riqs-logo.png";
 const NAVY = "#0b3363";
 const GOLD = "#f1a500";
 
+function formatRegistrarName(name: string): string {
+  const withoutTitles = name.trim().replace(
+    /^(?:(?:qs|dr|mr|mrs|ms|miss|prof|eng|engr|sir|rev|hon)(?:\.\s*|\s+|$))+/i,
+    "",
+  );
+  const parts = withoutTitles.trim().split(/\s+/).filter(Boolean);
+  return parts.map((part, index) =>
+    index === parts.length - 1 ? part : `${Array.from(part)[0].toLocaleUpperCase()}.`,
+  ).join(" ");
+}
+
 type CardProfile = Omit<ApplicantProfileResponse, "profile" | "application"> & {
   application: (NonNullable<ApplicantProfileResponse["application"]> & { updatedAt?: string | null }) | null;
   profile: ApplicantProfileResponse["profile"] & {
@@ -55,6 +68,13 @@ type CardProfile = Omit<ApplicantProfileResponse, "profile" | "application"> & {
 };
 
 export function MembershipCard({ profileData }: { profileData?: CardProfile }) {
+  const categoryFeePending = profileData?.profile?.membershipClass === (profileData?.application as any)?.pendingUpgradeClass && profileData?.financialTransactions?.some((tx: any) => tx.categoryActivationAssessmentId && tx.status !== 'Paid');
+  const { data: signatories, isError: signatoriesError } = useQuery({
+    queryKey: certificateSignatoriesKey,
+    queryFn: getCertificateSignatories,
+  });
+  const savedRegistrarName = signatories?.find((signatory) => signatory.role === "registrar")?.name;
+  const registrarName = savedRegistrarName ? formatRegistrarName(savedRegistrarName) : undefined;
   const [flipped, setFlipped] = useState(false);
   const [printing, setPrinting] = useState(false);
   const printSource = useRef<HTMLDivElement>(null);
@@ -101,7 +121,7 @@ export function MembershipCard({ profileData }: { profileData?: CardProfile }) {
     m.membershipGrade = rawGrade.replace(/_/g, " ");
     m.practiceGrade = m.membershipGrade;
     m.practiceLicenceNo = `LPQS/${new Date().getFullYear()}/${profileData?.profile?.id?.slice(0, 4).toUpperCase() || "0001"}`;
-    m.status = profileData?.application?.status === "Approved" ? "ACTIVE" : "PENDING";
+    m.status = categoryFeePending ? "PENDING CATEGORY FEE" : profileData?.application?.status === "Approved" ? "ACTIVE" : "PENDING";
     
     let validUntilDate: Date | null = null;
     if (profileData?.profile.membershipExpiresAt) {
@@ -166,7 +186,8 @@ export function MembershipCard({ profileData }: { profileData?: CardProfile }) {
   }, [photoKey, profilePhoto]);
 
   const handlePrint = async () => {
-    if (!printSource.current || passportLoading || qrLoading || !qrDataUrl || printing) return;
+    if (categoryFeePending) return toast.error("Pay the new category annual membership fee to unlock these credentials.");
+    if (!registrarName || !printSource.current || passportLoading || qrLoading || !qrDataUrl || printing) return;
     setPrinting(true);
     disposePrint.current?.();
     try {
@@ -220,7 +241,7 @@ export function MembershipCard({ profileData }: { profileData?: CardProfile }) {
       >
         <div className={`relative w-full h-full transition-transform duration-700`} style={{ transformStyle: "preserve-3d", transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)" }}>
           <div className="absolute w-full h-full backface-hidden" style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}>
-            <CardFront m={m} isLoading={passportLoading} qrLoading={qrLoading} onPhotoError={clearPhoto} />
+            <CardFront registrarName={registrarName} m={m} isLoading={passportLoading} qrLoading={qrLoading} onPhotoError={clearPhoto} />
           </div>
           <div className="absolute w-full h-full backface-hidden" style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: "rotateY(180deg)" }}>
             <CardBack m={m} qrLoading={qrLoading} />
@@ -233,12 +254,17 @@ export function MembershipCard({ profileData }: { profileData?: CardProfile }) {
           <RotateCw className="mr-1.5 h-3.5 w-3.5" />
           Flip card · {flipped ? "Back" : "Front"}
         </Button>
-        <Button size="sm" variant="outline" onClick={handlePrint} disabled={printing || passportLoading || qrLoading || !qrDataUrl}>
+        <Button size="sm" variant="outline" onClick={handlePrint} disabled={!registrarName || categoryFeePending || printing || passportLoading || qrLoading || !qrDataUrl}>
           {printing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Printer className="mr-1.5 h-3.5 w-3.5" />}
           {printing ? "Preparing card…" : "Print card"}
         </Button>
         <span>Tap the card to flip · Prints both sides</span>
       </div>
+      {signatoriesError && (
+        <p className="text-center text-xs text-muted-foreground" role="status">
+          The Registrar name could not be loaded. Refresh the page before printing.
+        </p>
+      )}
       {!qrLoading && !qrDataUrl && (
         <p className="text-center text-xs text-muted-foreground" role="status">
           The verification QR code is unavailable. Refresh the page before printing.
@@ -247,7 +273,7 @@ export function MembershipCard({ profileData }: { profileData?: CardProfile }) {
       {/* Separate flat faces: printing must not depend on the current flip state. */}
       <div ref={printSource} aria-hidden="true" style={{ position: "fixed", left: "-10000px", top: 0, width: 760, pointerEvents: "none" }}>
         <div data-card-face="front" style={{ aspectRatio: MEMBERSHIP_CARD_ASPECT_RATIO, containerType: "inline-size" }}>
-          <CardFront m={m} isLoading={passportLoading} qrLoading={qrLoading} onPhotoError={clearPhoto} />
+          <CardFront registrarName={registrarName} m={m} isLoading={passportLoading} qrLoading={qrLoading} onPhotoError={clearPhoto} />
         </div>
         <div data-card-face="back" style={{ aspectRatio: MEMBERSHIP_CARD_ASPECT_RATIO, containerType: "inline-size" }}>
           <CardBack m={m} qrLoading={qrLoading} />
@@ -273,7 +299,7 @@ function CardShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function CardFront({ m, isLoading, qrLoading, onPhotoError }: { m: MemberData, isLoading: boolean, qrLoading: boolean, onPhotoError: () => void }) {
+function CardFront({ m, registrarName, isLoading, qrLoading, onPhotoError }: { registrarName?: string; m: MemberData, isLoading: boolean, qrLoading: boolean, onPhotoError: () => void }) {
   const photoSrc = m.photoUrl;
 
   return (
@@ -403,18 +429,19 @@ function CardFront({ m, isLoading, qrLoading, onPhotoError }: { m: MemberData, i
       >
         PROFESSIONAL MEMBERSHIP CARD
       </div>
-      <div className="absolute text-center" style={{ right: "5.7%", bottom: "4%", color: "#fff", width: "18%" }}>
+      <div className="absolute text-center" style={{ right: "5.7%", bottom: "4%", color: "#fff", width: "26%" }}>
         <div
           style={{
             fontFamily: "'Great Vibes', cursive",
             color: "#fff",
-            fontSize: "4.15cqw",
-            lineHeight: .7,
+            fontSize: registrarName && registrarName.length > 24 ? "3cqw" : "3.7cqw",
+            whiteSpace: "nowrap",
+            lineHeight: 1,
             marginBottom: ".3cqw",
             transform: "rotate(-8deg)",
           }}
         >
-          C.Lugira
+          {registrarName || "…"}
         </div>
         <div style={{ height: ".16cqw", background: "rgba(255,255,255,.75)", margin: "0 auto .45cqw", width: "75%" }} />
         <div style={{ fontSize: "1.55cqw", letterSpacing: ".05em", fontWeight: 500 }}>REGISTRAR</div>

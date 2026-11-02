@@ -275,7 +275,7 @@ export default function ApcDetailPage({ params }: PageProps) {
   const statusLabels: Record<string, string> = {
     Requested: "Mentorship is approved. The APC + Stamp Fee invoice and any outstanding membership year must be paid and verified before scheduling.",
     Scheduled: "The APC board is scheduled. Grade the result after the session.",
-    Passed: apc.stampFeePaid ? "Candidate passed their APC assessment and council approval is complete. The prepaid APC invoice is reused; no further upgrade invoice is issued." : "Candidate passed. The existing APC + Stamp Fee invoice still needs payment verification before a license can be issued.",
+    Passed: apc.licenseIssued ? "APC passed. The new category annual fee is verified and the credentials are active." : apc.stampFeePaid ? "APC passed and confirmed. The new category annual membership fee must also be paid and verified before the new credentials are activated." : "Candidate passed. The existing APC + Stamp Fee invoice still needs payment verification before a license can be issued.",
     Failed: "Candidate did not pass. Review feedback below and consider scheduling a re-sit.",
     No_Show: "Candidate did not attend their scheduled board.",
     Attended: "Candidate attended — awaiting final result grading.",
@@ -352,10 +352,11 @@ export default function ApcDetailPage({ params }: PageProps) {
           <div className="mt-3">
             <DetailRow label="APC invoice" value={apc.paymentReadiness?.amount != null ? `${apc.paymentReadiness.currency} ${Number(apc.paymentReadiness.amount).toLocaleString()}` : "Not issued"} />
             <DetailRow label="Membership years paid" value={`${apc.paymentReadiness?.membershipYearsPaid ?? 0} of 2 required`} />
+            {apc.paymentReadiness?.categoryAnnualFee && <DetailRow label="New category annual fee" value={`${apc.paymentReadiness.categoryAnnualFee.currency} ${Number(apc.paymentReadiness.categoryAnnualFee.amount).toLocaleString()} — ${apc.paymentReadiness.categoryAnnualFee.status.replaceAll('_', ' ')}`} />}
             <DetailRow label="Scheduling eligibility" value={apc.paymentReadiness?.reason || "Payment status unavailable"} />
           </div>
           {!apc.paymentReadiness?.canSchedule && <p className="mt-3 text-sm text-amber-800">The APC invoice and two membership years must be paid and verified before scheduling.</p>}
-          {apc.paymentReadiness?.invoiceId && <Link href={`/admin/payments?transactionId=${encodeURIComponent(apc.paymentReadiness.invoiceId)}`} className="mt-3 inline-block text-sm font-semibold text-navy underline">View transaction details</Link>}
+          {apc.paymentReadiness?.invoiceId && <Link href={`/admin/payments?transactionId=${encodeURIComponent(apc.paymentReadiness.categoryAnnualFee?.invoiceId || apc.paymentReadiness.invoiceId)}`} className="mt-3 inline-block text-sm font-semibold text-navy underline">View transaction details</Link>}
         </CardContent>
       </Card>
 

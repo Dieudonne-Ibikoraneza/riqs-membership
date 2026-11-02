@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { ApcPaymentNotice } from "@/components/apc-payment-notice";
 import { MonthYearPicker } from "@/components/ui/month-picker";
-import { getAllApc, scheduleApc, gradeApc, bulkScheduleApc } from "@/lib/api/admin";
+import { getAllApc, scheduleApc, gradeApc, bulkScheduleApc, approveApcGrade } from "@/lib/api/admin";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
@@ -97,6 +97,21 @@ export default function ApcPage() {
   const [bulkScheduleErrors, setBulkScheduleErrors] = useState<string[]>([]);
   const [bulkScheduleForm, setBulkScheduleForm] = useState({ periodStart: "", periodEnd: "" });
   const [gradeForm, setGradeForm] = useState({ status: "Passed", score: "", notes: "" });
+
+  const [approvalDialog, setApprovalDialog] = useState<{ row: any; decision: "Approve" | "Reject" } | null>(null);
+  const [approvalReason, setApprovalReason] = useState("");
+  const canApprove = ['Admin', 'Approver'].includes(role || "");
+  async function handleApproval() {
+    if (!approvalDialog || isSubmitting || (approvalDialog.decision === 'Reject' && !approvalReason.trim())) return;
+    setIsSubmitting(true);
+    try {
+      await approveApcGrade({ assessmentId: approvalDialog.row.id, decision: approvalDialog.decision, rejectionReason: approvalDialog.decision === 'Reject' ? approvalReason.trim() : undefined });
+      toast.success(approvalDialog.decision === 'Approve' ? 'APC grade confirmed.' : 'Grade returned for re-grading.');
+      setApprovalDialog(null); setApprovalReason('');
+      await queryClient.invalidateQueries({ queryKey: ['apcAll'] });
+    } catch (error: any) { toast.error(error.response?.data?.error || 'Unable to review APC grade.'); }
+    finally { setIsSubmitting(false); }
+  }
 
   const canSchedule = ['Admin', 'Approver', 'Admin_Assistant'].includes(role || "");
 
@@ -332,7 +347,7 @@ export default function ApcPage() {
                         />
                       </th>
                     )}
-                    {["Candidate", "Category", "Status", "Payment", "Assessment Period", "Score", "Actions"].map((h) => (
+                    {["Candidate", "Category", "Status", "APC Payment", "Assessment Period", "Score", "Actions"].map((h) => (
                       <th key={h} className="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-white">
                         {h}
                       </th>
@@ -405,6 +420,7 @@ export default function ApcPage() {
                           {apc.paymentReadiness?.canSchedule ? "Paid & verified" : apc.paymentReadiness?.status === "Paid" ? "Membership fees outstanding" : (apc.paymentReadiness?.status || "Not issued").replaceAll("_", " ")}
                         </Badge>
                         <p className="mt-1 text-muted-foreground">{apc.paymentReadiness?.reason || "Payment status unavailable"}</p>
+                        {apc.paymentReadiness?.categoryAnnualFee && <p className="mt-1 text-xs font-medium">Category annual fee: {apc.paymentReadiness.categoryAnnualFee.status.replaceAll('_', ' ')}</p>}
                       </td>
                       <td className="px-5 py-4 text-xs text-zinc-600 dark:text-zinc-400">
                         {apc.assessmentPeriodStart ? (
@@ -419,7 +435,10 @@ export default function ApcPage() {
                         )}
                       </td>
                       <td className="px-5 py-4 text-xs text-zinc-600 dark:text-zinc-400">
-                        {apc.scorePercentage ? `${apc.scorePercentage}%` : "—"}
+                        {apc.status === "Pending_Approval" ? <div>
+                          {apc.proposedScorePercentage != null ? `${apc.proposedScorePercentage}%` : "—"}
+                          <p className="mt-1 text-xs text-amber-700">Proposed: {apc.proposedStatus?.replaceAll('_', ' ') || 'Not set'}</p>
+                        </div> : apc.scorePercentage != null ? `${apc.scorePercentage}%` : "—"}
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
@@ -444,6 +463,10 @@ export default function ApcPage() {
                               Grade Result
                             </Button>
                           )}
+                          {apc.status === "Pending_Approval" && canApprove && <>
+                            <Button size="sm" disabled={isSubmitting} className="h-7 text-xs bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => { setApprovalReason(''); setApprovalDialog({ row: apc, decision: 'Approve' }); }}>Confirm Grade</Button>
+                            <Button size="sm" disabled={isSubmitting} variant="outline" className="h-7 text-xs border-red-200 text-red-600 hover:bg-red-50" onClick={() => { setApprovalReason(''); setApprovalDialog({ row: apc, decision: 'Reject' }); }}>Reject</Button>
+                          </>}
                           <Link href={`/admin/apc/${apc.id}`}>
                             <button className="inline-flex items-center text-xs font-semibold text-zinc-500 hover:text-navy dark:hover:text-gold group">
                               View
@@ -460,6 +483,18 @@ export default function ApcPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!approvalDialog} onOpenChange={open => { if (!open && !isSubmitting) setApprovalDialog(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{approvalDialog?.decision === 'Approve' ? 'Confirm APC Grade' : 'Reject APC Grade'}</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">{approvalDialog?.row.member?.fullName} — proposed result: <strong>{approvalDialog?.row.proposedStatus?.replaceAll('_', ' ')}</strong>{approvalDialog?.row.proposedScorePercentage != null ? ` (${approvalDialog.row.proposedScorePercentage}%)` : ''}.</p>
+          {approvalDialog?.decision === 'Approve' ? <p className="text-sm">Confirming publishes this result and activates an eligible upgrade using the cleared APC invoice.</p> : <div className="space-y-2"><Label htmlFor="apc-list-rejection">Reason for rejection</Label><Textarea id="apc-list-rejection" value={approvalReason} onChange={event => setApprovalReason(event.target.value)} /></div>}
+          <DialogFooter>
+            <Button variant="outline" disabled={isSubmitting} onClick={() => setApprovalDialog(null)}>Cancel</Button>
+            <Button disabled={isSubmitting || (approvalDialog?.decision === 'Reject' && !approvalReason.trim())} variant={approvalDialog?.decision === 'Reject' ? 'destructive' : 'default'} onClick={handleApproval}>{isSubmitting ? 'Saving…' : approvalDialog?.decision === 'Approve' ? 'Confirm Grade' : 'Reject Grade'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Schedule Board Dialog */}
       <Dialog open={!!scheduleDialog} onOpenChange={(o) => !o && setScheduleDialog(null)}>

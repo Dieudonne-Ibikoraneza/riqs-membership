@@ -215,6 +215,12 @@ export default function Payments() {
     canUpload = false;
   }
 
+  if (unpaidTx?.categoryActivationAssessmentId) {
+    displayDesc = `${data?.application?.pendingUpgradeClass || 'New category'} Annual Membership Fee Due`;
+    displayDocName = 'New category annual membership fee receipt';
+    paymentCode = `Category_Activation_${unpaidTx.categoryActivationAssessmentId}_${Date.now()}`;
+  }
+
   async function handleUpload() {
     if (!file) {
       toast.error("Please upload your payment document/receipt.");
@@ -907,7 +913,7 @@ export default function Payments() {
                         <div className="mt-0.5 text-xs text-muted-foreground">{new Date(tx.activityAt || tx.createdAt).toLocaleTimeString("en-GB", { timeZone: "Africa/Kigali", hour12: false })}</div>
                       </td>
                       <td className="px-5 py-4 text-sm">
-                        {feeLabel(tx.txType)}
+                        {tx.categoryActivationAssessmentId ? "New Category Annual Fee" : feeLabel(tx.txType)}
                         {Array.isArray(tx.invoiceItems) && tx.invoiceItems.map((item: { description: string; amount: number }, index: number) => (
                           <div key={index} className="text-xs text-muted-foreground mt-1">{item.description}: {tx.currency} {Number(item.amount).toLocaleString()}</div>
                         ))}
@@ -975,7 +981,7 @@ export default function Payments() {
             setShowRenewalDialog(next);
             if (!next) queryClient.invalidateQueries({ queryKey: queryKeys.applicant.payments() });
           }}
-          title={defaultTxType === "Stamp_Fee" ? "Pay APC + Stamp Fee Invoice" : "Pay First-Year Membership Fee"}
+          title={defaultTxType === "Stamp_Fee" ? "Pay APC + Stamp Fee Invoice" : unpaidTx?.categoryActivationAssessmentId ? "Pay New Category Annual Fee" : "Pay First-Year Membership Fee"}
           description={defaultTxType === "Stamp_Fee" ? "Pay the APC + Stamp Fee and any unpaid membership year before your assessment can be scheduled. Your upgrade still requires council approval." : "Complete your annual membership fee to activate your membership class."}
           amount={Number(defaultAmountNum) || 0}
           currency={unpaidTx?.currency || (isRwandan ? "RWF" : "USD")}

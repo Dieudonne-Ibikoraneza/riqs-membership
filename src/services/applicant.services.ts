@@ -22,6 +22,7 @@ export interface ApplicantProfileResponse {
     practiceLocation: string;
     entityType: string;
     categoryId: string;
+    pendingUpgradeClass?: string | null;
     category_name: string;
     processing_fee?: string | number;
     submittedAt: string | null;

@@ -206,12 +206,13 @@ function CertificateContent() {
 
   // Credentials are issued only after the first-year membership fee is cleared.
   const firstYearFeeTx = profileData?.financialTransactions?.find(
-    (tx: any) => tx.txType === "First_Year_Fee"
+    (tx: any) => tx.txType === "First_Year_Fee" && !tx.categoryActivationAssessmentId
   );
   const hasMembershipId = Boolean((profileData?.profile as any)?.membershipId);
   // Preserve access for legacy/admin-created members that have no application fee transaction.
   const isFirstYearFeeCleared = isAdminCreatedMember || (firstYearFeeTx ? firstYearFeeTx.status === "Paid" : hasMembershipId);
-  const isFullyActive = isApproved && hasMembershipId && isFirstYearFeeCleared;
+  const categoryFeePending = membershipClass === profileData?.application?.pendingUpgradeClass && profileData?.financialTransactions?.some((tx: any) => tx.categoryActivationAssessmentId && tx.status !== 'Paid');
+  const isFullyActive = isApproved && hasMembershipId && isFirstYearFeeCleared && !categoryFeePending;
   const realMembershipId: string | undefined = (profileData?.profile as any)?.membershipId || undefined;
 
   // Generate this member's branded verification QR once a real membershipId exists — nothing

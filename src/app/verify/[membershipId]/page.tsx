@@ -123,7 +123,7 @@ export default function VerifyMemberPage() {
                     className={`mt-4 border-none font-semibold ${isActive ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400" : "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"}`}
                   >
                     <BadgeCheck className="mr-1.5 h-3.5 w-3.5" />
-                    {isActive ? "Active — Registered RIQS Member" : "Membership Expired"}
+                    {isActive ? "Active — Registered RIQS Member" : data?.status === "Expired" ? "Membership Expired" : "New category annual fee pending"}
                   </Badge>
 
                   <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
@@ -154,7 +154,7 @@ export default function VerifyMemberPage() {
                     {data?.membershipExpiresAt && (
                       <div className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300">
                         <Calendar className="h-4 w-4 text-gold shrink-0" />
-                        {isActive ? "Valid until " : "Expired on "}
+                        {isActive ? "Valid until " : data?.status === "Expired" ? "Expired on " : "Membership coverage until "}
                         {new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(data.membershipExpiresAt))}
                       </div>
                     )}

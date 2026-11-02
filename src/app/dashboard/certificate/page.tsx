@@ -16,8 +16,11 @@ import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@/services/queryKeys";
 import { applicantServices } from "@/services/applicant.services";
+import { axiosClient } from "@/lib/axiosClient";
 import { generateVerificationQrDataUrl } from "@/lib/verificationQr";
 import Link from "next/link";
+
+import { getCertificateSignatories, certificateSignatoriesKey } from "@/services/certificateSignatory.services";
 
 const logo = "/riqs-logo.png";
 const certBg = "/certificate-bg.png";
@@ -165,6 +168,7 @@ function CertificateContent() {
   const [downloading, setDownloading] = useState(false);
   const [passportUrl, setPassportUrl] = useState<string | null>(null);
   const [passportLoading, setPassportLoading] = useState(true);
+  const [passportUnavailable, setPassportUnavailable] = useState(false);
   const [scale, setScale] = useState(1);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrLoading, setQrLoading] = useState(true);
@@ -172,6 +176,12 @@ function CertificateContent() {
   // here — this lets them switch back to view that (reconstructed) Graduate Membership
   // Certificate alongside their current Practicing License.
   const [showArchiveView, setShowArchiveView] = useState(false);
+
+  const { data: signatories, isLoading: signatoriesLoading, isError: signatoriesError, refetch: reloadSignatories } = useQuery({
+    queryKey: certificateSignatoriesKey, queryFn: getCertificateSignatories, staleTime: 0, refetchOnWindowFocus: true,
+  });
+  const registrar = signatories?.find(row => row.role === 'registrar');
+  const chairman = signatories?.find(row => row.role === 'chairman');
 
   // Fetch applicant profile
   const { data: profileData, isLoading } = useQuery({
@@ -221,59 +231,38 @@ function CertificateContent() {
     return () => { cancelled = true; };
   }, [realMembershipId]);
 
-  // Lazy-load passport photo if approved
+  // Resolve protected photos before rendering them, and try the application photo
+  // if an older profile-photo pointer is missing from the selected storage provider.
   useEffect(() => {
     if (isLoading) return;
-
-    if (!isFullyActive) {
-      setPassportLoading(false);
-      return;
-    }
-
-    if ((profileData?.profile as any)?.profilePhotoUrl) {
-      setPassportUrl(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'}/files/downloadByUrl?url=${encodeURIComponent((profileData?.profile as any)?.profilePhotoUrl || '')}&token=${typeof window !== 'undefined' ? localStorage.getItem('riqs.auth.token') : ''}`);
-      setPassportLoading(false);
-      return;
-    }
-
-    if (!profileData?.documents) {
-      setPassportLoading(false);
-      return;
-    }
-
     let active = true;
-
-    let passportDoc = profileData.documents.find((d: any) =>
-      d.documentType === "PassportPhoto" ||
-      d.documentType === "Passport_Photo" ||
-      d.documentType === "photo" ||
-      d.documentType === "PassportSize" ||
-      d.documentType === "passport_size_photo"
-    );
-    // Do NOT fall back to id/passport copy documents – only a genuine photo upload is shown
-
-    if (passportDoc) {
-      setPassportLoading(true);
-      applicantServices.downloadDocument(passportDoc.id)
-        .then(blob => {
-          if (!active) return;
-          const url = URL.createObjectURL(blob);
-          setPassportUrl(url);
-          setPassportLoading(false);
-        })
-        .catch(err => {
-          console.error("Failed to fetch passport photo:", err);
-          if (active) {
-            setPassportLoading(false);
-          }
-        });
-    } else {
-      setPassportLoading(false);
+    let objectUrl: string | null = null;
+    setPassportUrl(null);
+    setPassportUnavailable(false);
+    if (!isFullyActive) { setPassportLoading(false); return; }
+    setPassportLoading(true);
+    const photoPath = (profileData?.profile as any)?.profilePhotoUrl;
+    const photoDoc = profileData?.documents?.find((d: any) => ['PassportPhoto', 'Passport_Photo', 'photo', 'PassportSize', 'passport_size_photo'].includes(d.documentType));
+    async function load() {
+      const sources: (() => Promise<Blob>)[] = [];
+      if (photoPath) sources.push(async () => (await axiosClient.get('/files/downloadByUrl', { params: { url: photoPath }, responseType: 'blob' })).data);
+      if (photoDoc) sources.push(() => applicantServices.downloadDocument(photoDoc.id));
+      for (const source of sources) {
+        if (!active) return;
+        let candidate: string | null = null;
+        try {
+          const blob = await source();
+          candidate = URL.createObjectURL(blob);
+          const image = new Image(); image.src = candidate;
+          await image.decode();
+          if (!active) { URL.revokeObjectURL(candidate); return; }
+          objectUrl = candidate; setPassportUrl(candidate); setPassportLoading(false); return;
+        } catch { if (candidate) URL.revokeObjectURL(candidate); }
+      }
+      if (active) { setPassportUnavailable(sources.length > 0); setPassportLoading(false); }
     }
-
-    return () => {
-      active = false;
-    };
+    void load();
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [profileData, isFullyActive, isLoading]);
 
   // Dynamic scale calculation based on parent container width
@@ -299,7 +288,7 @@ function CertificateContent() {
     return () => {
       ro.disconnect();
     };
-  }, [isFullyActive, isLoading, passportLoading, qrLoading]);
+  }, [isFullyActive, isLoading, passportLoading, qrLoading, signatoriesLoading, signatoriesError]);
 
   const handleDownloadPDF = useCallback(async () => {
     if (!certRef.current || !profileData?.profile?.fullName) return;
@@ -309,6 +298,7 @@ function CertificateContent() {
       const html2canvas = (await import("html2canvas-pro")).default;
       const { jsPDF } = await import("jspdf");
 
+      await Promise.all(Array.from(certRef.current.querySelectorAll('img')).map(async image => { try { await image.decode(); } catch { throw new Error(`${image.alt || 'Certificate image'} could not be loaded. Please refresh and retry.`); } }));
       const canvas = await html2canvas(certRef.current, {
         scale: 2,
         useCORS: true,
@@ -344,18 +334,24 @@ function CertificateContent() {
       toast.success(`${isMembershipCertMode ? "Certificate" : "License"} PDF downloaded successfully!`);
     } catch (err) {
       console.error("PDF generation failed:", err);
-      toast.error("Failed to generate PDF. Please try again.");
+      toast.error(err instanceof Error ? err.message : "Failed to generate PDF. Please try again.");
     } finally {
       setDownloading(false);
     }
   }, [profileData, isMembershipCertMode]);
 
-  const handlePrint = useCallback(() => {
-    window.print();
+  const handlePrint = useCallback(async () => {
+    if (!certRef.current) return;
+    try {
+      await Promise.all(Array.from(certRef.current.querySelectorAll('img')).map(async image => { try { await image.decode(); } catch { throw new Error(`${image.alt || 'Certificate image'} could not be loaded. Please refresh and retry.`); } }));
+      window.print();
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to print certificate.'); }
   }, []);
 
+  if (signatoriesError) return <div role="alert" className="p-6 text-center">Unable to load certificate signatories. <Button variant="outline" onClick={() => void reloadSignatories()}>Retry</Button></div>;
+
   // 1. Loading State Screen (waits for both profileData and passport image download if approved)
-  if (isLoading || (isFullyActive && (passportLoading || qrLoading))) {
+  if (isLoading || signatoriesLoading || (isFullyActive && (passportLoading || qrLoading))) {
     return (
       <div className="flex flex-col items-center justify-center h-80 gap-3">
         <Loader2 className="h-8 w-8 animate-spin text-gold" />
@@ -593,6 +589,8 @@ function CertificateContent() {
         </div>
       </div>
 
+      {passportUnavailable && <p role="status" className="text-sm text-amber-800">Your saved passport photo could not be loaded. You can print or download without it, or upload a new photo in My Profile to include it.</p>}
+
       <Card className="overflow-hidden p-4 md:p-8 bg-zinc-50/50 dark:bg-zinc-950/10 border border-zinc-150 dark:border-zinc-850 no-print-card shadow-sm">
         <div ref={zoneRef} id="certificate-print-zone" className="w-full flex justify-center overflow-hidden">
           {/* 
@@ -734,7 +732,8 @@ function CertificateContent() {
                 <div className="mt-[1%] grid w-full grid-cols-3 items-end gap-6 px-[2%] text-[15px]" style={{ fontFamily: "var(--font-plus-jakarta-sans), 'Plus Jakarta Sans', sans-serif" }}>
                   <div className="flex flex-col items-center justify-end">
                     <div className="w-[85%] border-t border-[#0b3363] pt-2 flex flex-col items-center">
-                      <div className="font-bold not-italic">QS. David Louis Mugabe</div>
+                      {registrar?.signature && <img src={registrar.signature} alt="Registrar signature" style={{ height: 76, maxWidth: 240, objectFit: 'contain', marginTop: -86, marginBottom: 10 }} />}
+                      <div className="font-bold not-italic">{registrar?.name}</div>
                       <div
                         className="italic text-[15px]"
                         style={{ fontFamily: "var(--font-cormorant-garamond), 'Cormorant Garamond', serif" }}
@@ -748,7 +747,8 @@ function CertificateContent() {
 
                   <div className="flex flex-col items-center relative">
                     <div className="w-[85%] border-t border-[#0b3363] pt-2 flex flex-col items-center">
-                      <div className="font-bold not-italic">QS. Charles Lugira</div>
+                      {chairman?.signature && <img src={chairman.signature} alt="Chairman signature" style={{ height: 76, maxWidth: 240, objectFit: 'contain', marginTop: -86, marginBottom: 10 }} />}
+                      <div className="font-bold not-italic">{chairman?.name}</div>
                       <div
                         className="italic text-[15px]"
                         style={{ fontFamily: "var(--font-cormorant-garamond), 'Cormorant Garamond', serif" }}

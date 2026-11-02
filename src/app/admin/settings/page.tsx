@@ -49,6 +49,8 @@ import { CategoryDescription } from "@/components/CategoryDescription";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { toast } from "sonner";
 
+import { CertificateSignatorySettings } from "@/components/CertificateSignatorySettings";
+
 export default function SettingsPage() {
   const { role } = useAuth();
   const router = useRouter();
@@ -337,8 +339,11 @@ export default function SettingsPage() {
         <TabsList className="flex h-auto w-fit max-w-full min-w-0 flex-nowrap items-stretch justify-start gap-1 overflow-x-auto overflow-y-hidden bg-muted p-1">
           <TabsTrigger value="categories" className="min-h-10 shrink-0 whitespace-nowrap px-4 py-2 text-center">Categories & Documents</TabsTrigger>
           <TabsTrigger value="practice" className="min-h-10 shrink-0 whitespace-nowrap px-4 py-2 text-center">Practice Locations</TabsTrigger>
+          <TabsTrigger value="signatories" className="min-h-10 shrink-0 whitespace-nowrap px-4 py-2">Certificate Signatories</TabsTrigger>
           <TabsTrigger value="entity" className="min-h-10 shrink-0 whitespace-nowrap px-4 py-2 text-center">Entity Types</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="signatories" className="mt-4"><CertificateSignatorySettings /></TabsContent>
 
         {/* ─── TAB 1: PRACTICE LOCATIONS (STATIC ENUMS) ────────────────────────── */}
         <TabsContent value="practice" className="mt-4">

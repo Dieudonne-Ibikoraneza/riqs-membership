@@ -227,6 +227,8 @@ export interface AdminPaymentTransaction {
   providerTransactionId?: string | null;
   status: string;
   createdAt: string;
+  /** Latest payment activity; invoice creation date remains available separately. */
+  activityAt?: string | null;
   // Set once the payment itself is confirmed — via the gateway (see applyGatewayFeeResult)
   // or a manual verifyPayment action. An Annual_Renewal row can have this set while status is
   // still Pending_Verification: the money cleared through the gateway, but the CPD/Annual

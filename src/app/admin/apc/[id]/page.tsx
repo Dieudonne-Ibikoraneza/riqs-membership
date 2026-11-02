@@ -181,6 +181,7 @@ export default function ApcDetailPage({ params }: PageProps) {
   useEffect(() => { loadApc(); }, [id]);
 
   const handleSchedule = async () => {
+    if (!apc?.paymentReadiness?.canSchedule) return toast.error(apc?.paymentReadiness?.reason || "Required fees must be paid and verified before scheduling.");
     if (!scheduleForm.periodStart) return toast.error("Please select an assessment period.");
     setScheduleError("");
     setIsSubmitting(true);
@@ -272,13 +273,13 @@ export default function ApcDetailPage({ params }: PageProps) {
   }
 
   const statusLabels: Record<string, string> = {
-    Requested: "This candidate has requested an APC board assessment and is awaiting scheduling.",
+    Requested: "Mentorship is approved. The APC + Stamp Fee invoice and any outstanding membership year must be paid and verified before scheduling.",
     Scheduled: "The APC board is scheduled. Grade the result after the session.",
-    Passed: "Candidate passed their APC assessment. The upgrade is approved, pending payment of the APC + Stamp Fee invoice, including any unpaid membership year.",
+    Passed: apc.stampFeePaid ? "Candidate passed their APC assessment and council approval is complete. The prepaid APC invoice is reused; no further upgrade invoice is issued." : "Candidate passed. The existing APC + Stamp Fee invoice still needs payment verification before a license can be issued.",
     Failed: "Candidate did not pass. Review feedback below and consider scheduling a re-sit.",
     No_Show: "Candidate did not attend their scheduled board.",
     Attended: "Candidate attended — awaiting final result grading.",
-    Pending_Approval: `A grade of "${apc.proposedStatus?.replace("_", " ")}" has been staged by ${apc.gradedByEmail || "a grader"} and is awaiting Admin/Approver confirmation. Nothing is final — no fee, class change, or email — until it's confirmed.`,
+    Pending_Approval: `A grade of "${apc.proposedStatus?.replace("_", " ")}" has been staged by ${apc.gradedByEmail || "a grader"} and is awaiting Admin/Approver confirmation. The class change becomes final only after confirmation. APC fees must already be cleared.`,
   };
 
   const statusColors: Record<string, string> = {
@@ -316,7 +317,7 @@ export default function ApcDetailPage({ params }: PageProps) {
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{statusLabels[apc.status]}</p>
           <div className="flex gap-2 mt-3">
             {apc.status === "Requested" && ["Admin", "Approver", "Admin_Assistant"].includes(role || "") && (
-              <Button size="sm" className="bg-gold text-[#1a1a1a] hover:bg-gold/90 border-none font-bold h-8 text-xs" onClick={() => { setScheduleError(""); setScheduleDialog(true); }}>
+              <Button size="sm" disabled={!apc.paymentReadiness?.canSchedule} title={apc.paymentReadiness?.reason} className="bg-gold text-[#1a1a1a] hover:bg-gold/90 border-none font-bold h-8 text-xs" onClick={() => { setScheduleError(""); setScheduleDialog(true); }}>
                 Schedule Board
               </Button>
             )}
@@ -338,6 +339,25 @@ export default function ApcDetailPage({ params }: PageProps) {
           </div>
         </div>
       </motion.div>
+
+      <Card className="border-zinc-200 dark:border-zinc-800">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b pb-3">
+          <CardTitle className="text-sm font-bold text-navy">APC Payment & Scheduling</CardTitle>
+          <Button variant="outline" size="sm" disabled={isSubmitting} onClick={() => void loadApc()}>Refresh status</Button>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <Badge variant="outline" className={apc.paymentReadiness?.canSchedule ? "text-emerald-700 border-emerald-200" : "text-amber-700 border-amber-200"}>
+            {apc.paymentReadiness?.canSchedule ? "Paid & verified" : (apc.paymentReadiness?.status || "Not issued").replaceAll("_", " ")}
+          </Badge>
+          <div className="mt-3">
+            <DetailRow label="APC invoice" value={apc.paymentReadiness?.amount != null ? `${apc.paymentReadiness.currency} ${Number(apc.paymentReadiness.amount).toLocaleString()}` : "Not issued"} />
+            <DetailRow label="Membership years paid" value={`${apc.paymentReadiness?.membershipYearsPaid ?? 0} of 2 required`} />
+            <DetailRow label="Scheduling eligibility" value={apc.paymentReadiness?.reason || "Payment status unavailable"} />
+          </div>
+          {!apc.paymentReadiness?.canSchedule && <p className="mt-3 text-sm text-amber-800">The APC invoice and two membership years must be paid and verified before scheduling.</p>}
+          {apc.paymentReadiness?.invoiceId && <Link href={`/admin/payments?transactionId=${encodeURIComponent(apc.paymentReadiness.invoiceId)}`} className="mt-3 inline-block text-sm font-semibold text-navy underline">View transaction details</Link>}
+        </CardContent>
+      </Card>
 
       {/* Candidate Details */}
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}>
@@ -595,7 +615,7 @@ export default function ApcDetailPage({ params }: PageProps) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setScheduleDialog(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleSchedule} disabled={isSubmitting || !scheduleForm.periodStart} className="bg-navy hover:bg-navy/90 text-white">
+            <Button onClick={handleSchedule} disabled={isSubmitting || !scheduleForm.periodStart || !apc.paymentReadiness?.canSchedule} className="bg-navy hover:bg-navy/90 text-white">
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />} Confirm Schedule
             </Button>
           </DialogFooter>

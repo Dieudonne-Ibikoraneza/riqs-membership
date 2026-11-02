@@ -320,7 +320,7 @@ export default function Review({ params }: PageProps) {
         if (app?.mentorship?.apcReadiness !== "Ready") {
           // Do nothing, awardAssociateMutation handles the success toast for Associate route
         } else {
-          toast.success("Mentorship upgrade approved! Redirecting to APC assessment…");
+          toast.success("Mentorship approved. APC invoice issued; payment is required before scheduling.");
           // Navigate to the APC detail page for this candidate
           if (data?.apcAssessmentId) {
             router.push(`/admin/apc/${data.apcAssessmentId}`);
@@ -718,7 +718,7 @@ export default function Review({ params }: PageProps) {
             </DialogTitle>
             <p className="text-sm text-muted-foreground">
               {app.mentorship?.apcReadiness === "Ready"
-                ? "This will approve the mentorship upgrade and move the applicant to the APC assessment queue."
+                ? "This approves the mentorship upgrade and issues the APC + Stamp Fee invoice, including any unpaid membership year needed to cover two years. The member must pay and have payment verified before the APC assessment can be scheduled."
                 : "This will approve the mentorship upgrade to the Associate class for this applicant. Their new membership ID will only be issued once they pay the first-year fee for this class."}
             </p>
           </DialogHeader>

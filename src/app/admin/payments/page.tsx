@@ -70,6 +70,22 @@ export default function AdminPaymentsPage() {
 
   const queryClient = useQueryClient();
 
+  React.useEffect(() => {
+    const transactionId = new URLSearchParams(window.location.search).get("transactionId");
+    if (!transactionId) return;
+    let cancelled = false;
+    axiosClient.get("/payments/queue", { params: { transactionId, status: "All", page: 1, limit: 1 } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const transaction = data.transactions?.find((tx: AdminPaymentTransaction) => tx.id === transactionId);
+        if (transaction) setSelectedTx(transaction);
+        else toast.error("Transaction not found.");
+      })
+      .catch(() => { if (!cancelled) toast.error("Unable to open transaction details."); });
+    return () => { cancelled = true; };
+  }, []);
+
+
   // Top level calculations to avoid Rules of Hooks violations
   const token = typeof window !== 'undefined' ? localStorage.getItem('riqs.auth.token') : '';
   const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
@@ -98,9 +114,11 @@ export default function AdminPaymentsPage() {
     }
   }, [cpdUrl]);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["adminPayments", page, pageSize, status, method, search, txType],
     queryFn: () => getPendingPayments(page, pageSize, status, method, search, txType),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   const totalPages = data?.pagination.totalPages ?? 1;
@@ -189,7 +207,7 @@ export default function AdminPaymentsPage() {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <Button variant="ghost" className="text-navy hover:text-navy hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => { setSelectedTx(null); setRejectionReason(""); setIsDialogOpen(false); }}>
+          <Button variant="ghost" className="text-navy hover:text-navy hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => { window.history.replaceState(null, "", window.location.pathname); setSelectedTx(null); setRejectionReason(""); setIsDialogOpen(false); }}>
             <ArrowLeft className="mr-2 h-4 w-4" /> Back to queue
           </Button>
           <div className="flex items-center gap-2">
@@ -256,8 +274,12 @@ export default function AdminPaymentsPage() {
                     <span className="text-zinc-900 dark:text-zinc-100">{formatMethod(selectedTx.paymentMethod)}</span>
                   </div>
                   <div className="flex justify-between border-b border-zinc-50 pb-2 dark:border-zinc-800/60">
-                    <span className="text-muted-foreground">Date</span>
+                    <span className="text-muted-foreground">Invoice created</span>
                     <span className="text-zinc-900 dark:text-zinc-100">{format(new Date(selectedTx.createdAt), "MMM d, yyyy")}</span>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b border-zinc-50 pb-2 dark:border-zinc-800/60">
+                    <span className="text-muted-foreground">Latest activity</span>
+                    <span className="text-zinc-900 dark:text-zinc-100">{format(new Date(selectedTx.activityAt || selectedTx.createdAt), "MMM d, yyyy HH:mm:ss")}</span>
                   </div>
                   {Array.isArray(selectedTx.invoiceItems) && selectedTx.invoiceItems.map((item: { description: string; amount: number }, index: number) => (
                     <div key={index} className="flex justify-between gap-3 border-b pb-2 text-xs"><span>{item.description}</span><span>{formatAmount(item.amount, selectedTx.currency)}</span></div>
@@ -410,9 +432,15 @@ function Avatar({ name, url }: { name: string; url?: string }) {
 
       <Card>
         <CardHeader className="flex flex-col gap-4 border-b pb-4">
-          <div className="space-y-1">
-            <CardTitle>Transactions Queue</CardTitle>
-            <CardDescription>Review and verify submitted payments.</CardDescription>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle>Transactions Queue</CardTitle>
+              <CardDescription>Review and verify submitted payments. Newest payment activity appears first.</CardDescription>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+              <RefreshCw className={cn("mr-2 h-4 w-4", isFetching && "animate-spin")} />
+              Refresh
+            </Button>
           </div>
           <div className="flex flex-wrap gap-3">
             <div className="relative min-w-[240px] flex-1">
@@ -479,7 +507,7 @@ function Avatar({ name, url }: { name: string; url?: string }) {
                   <th className="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider">Type</th>
                   <th className="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider">Method</th>
                   <th className="px-5 py-3.5 text-right text-xs font-bold uppercase tracking-wider">Amount</th>
-                  <th className="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider">Date</th>
+                  <th className="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider" aria-sort="descending">Latest activity</th>
                   <th className="px-5 py-3.5 text-right text-xs font-bold uppercase tracking-wider">Status</th>
                 </tr>
               </thead>
@@ -561,7 +589,8 @@ function Avatar({ name, url }: { name: string; url?: string }) {
                       <td className="px-5 py-4 text-sm text-zinc-700 dark:text-zinc-300">{formatMethod(tx.paymentMethod)}</td>
                       <td className="px-5 py-4 text-right font-medium text-zinc-900 dark:text-zinc-100">{formatAmount(tx.amount, tx.currency)}</td>
                       <td className="px-5 py-4 text-xs text-zinc-650 dark:text-zinc-400 font-medium">
-                        {format(new Date(tx.createdAt), "MMM d, yyyy")}
+                        <div className="whitespace-nowrap">{format(new Date(tx.activityAt || tx.createdAt), "MMM d, yyyy")}</div>
+                        <div className="mt-0.5 text-muted-foreground">{format(new Date(tx.activityAt || tx.createdAt), "HH:mm:ss")}</div>
                       </td>
                       <td className="px-5 py-4 text-right">
                         <div className="flex justify-end">{getStatusBadge(tx.status)}</div>

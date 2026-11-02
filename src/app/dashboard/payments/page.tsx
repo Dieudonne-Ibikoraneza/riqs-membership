@@ -52,12 +52,16 @@ export default function Payments() {
   const { data: rawData, isLoading } = useQuery({
     queryKey: queryKeys.applicant.profile(),
     queryFn: applicantServices.getProfile,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const data = rawData as any;
 
-  const { data: rawPaymentsData, isLoading: isPaymentsLoading } = useQuery({
+  const { data: rawPaymentsData, isLoading: isPaymentsLoading, isFetching: isRefreshingPayments, refetch: refreshPayments } = useQuery({
     queryKey: queryKeys.applicant.payments(),
     queryFn: applicantServices.getPaymentHistory,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const paymentsData = rawPaymentsData as any;
 
@@ -438,7 +442,7 @@ export default function Payments() {
               <div className="flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{displayDesc}</span>
-                  {isExpired && <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded-full"><AlertCircle className="h-3 w-3" />Expired</span>}
+                  {isExpired && defaultTxType !== "Stamp_Fee" && <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded-full"><AlertCircle className="h-3 w-3" />Expired</span>}
                   {isExpiringSoon && !isExpired && <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-full"><Clock className="h-3 w-3" />Due Soon</span>}
                 </div>
                 <div className="text-2xl font-bold text-navy dark:text-zinc-100 mt-1">
@@ -844,14 +848,20 @@ export default function Payments() {
       {/* Payment History Ledger */}
       <Card className="border-zinc-100 dark:border-zinc-800 overflow-hidden">
         <CardHeader className="border-b border-zinc-50 dark:border-zinc-800 py-4 flex flex-row items-center justify-between">
-          <CardTitle className="text-navy">Payment history</CardTitle>
+          <div className="flex w-full items-center justify-between gap-3">
+            <CardTitle className="text-navy">Payment history</CardTitle>
+            <Button variant="outline" size="sm" disabled={isRefreshingPayments} onClick={() => {
+              void refreshPayments();
+              void queryClient.invalidateQueries({ queryKey: queryKeys.applicant.profile() });
+            }}><RefreshCw className={cn("mr-2 h-4 w-4", isRefreshingPayments && "animate-spin")} />Refresh</Button>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-navy text-white">
                 <tr>
-                  {["Reference", "Date", "Type", "Method", "Amount", "Status"].map((h) => (
+                  {["Reference", "Latest activity", "Type", "Method", "Amount", "Status"].map((h) => (
                     <th key={h} className="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider">
                       {h}
                     </th>
@@ -889,11 +899,12 @@ export default function Payments() {
                         {tx.transactionReference}
                       </td>
                       <td className="px-5 py-4 text-sm text-zinc-700 dark:text-zinc-350 whitespace-nowrap">
-                        {new Date(tx.createdAt).toLocaleDateString("en-GB", {
+                        {new Date(tx.activityAt || tx.createdAt).toLocaleDateString("en-GB", {
                           day: "2-digit",
                           month: "short",
-                          year: "numeric",
+                          year: "numeric", timeZone: "Africa/Kigali",
                         })}
+                        <div className="mt-0.5 text-xs text-muted-foreground">{new Date(tx.activityAt || tx.createdAt).toLocaleTimeString("en-GB", { timeZone: "Africa/Kigali", hour12: false })}</div>
                       </td>
                       <td className="px-5 py-4 text-sm">
                         {feeLabel(tx.txType)}

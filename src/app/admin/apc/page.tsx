@@ -105,10 +105,15 @@ export default function ApcPage() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["apcAll", activeTab],
     queryFn: () => getAllApc(currentTab.statusFilter, 1, 50),
-    staleTime: 30_000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   const assessments: any[] = data?.assessments || [];
+  const eligible = (a: any) => a.status === "Requested" && a.paymentReadiness?.canSchedule === true;
+  // Derive selection from current records, so tab changes/refetches cannot retain
+  // completed or newly unpaid candidates in the displayed count or submission.
+  const selectedRows = assessments.filter(a => eligible(a) && selectedAssessments.has(a.id));
 
   const handleSchedule = async () => {
     if (!scheduleForm.periodStart) return toast.error("Please select an assessment period.");
@@ -143,7 +148,7 @@ export default function ApcPage() {
   };
 
   const toggleSelectAll = () => {
-    const selectableIds = assessments.filter((a) => a.status === "Requested").map((a) => a.id);
+    const selectableIds = assessments.filter((a) => eligible(a)).map((a) => a.id);
     const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedAssessments.has(id));
     setSelectedAssessments(allSelected ? new Set() : new Set(selectableIds));
   };
@@ -159,12 +164,13 @@ export default function ApcPage() {
   };
 
   const handleBulkSchedule = async () => {
+    if (!selectedRows.length) return toast.error("Select a candidate with verified APC payment first.");
     if (!bulkScheduleForm.periodStart) return toast.error("Please select an assessment period.");
     setBulkScheduleErrors([]);
     setIsSubmitting(true);
     try {
       const result = await bulkScheduleApc({
-        applicationIds: assessments.filter(a => selectedAssessments.has(a.id)).map(a => a.application.id),
+        applicationIds: selectedRows.map(a => a.application.id),
         assessmentPeriodStart: bulkScheduleForm.periodStart,
         assessmentPeriodEnd: bulkScheduleForm.periodEnd || undefined,
       });
@@ -263,14 +269,14 @@ export default function ApcPage() {
       )}
 
       {/* Bulk Action Bar — visible on any tab once candidates awaiting scheduling are selected */}
-      {canSchedule && selectedAssessments.size > 0 && (
+      {canSchedule && selectedRows.length > 0 && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-navy/5 dark:bg-navy/20 border border-navy/20 dark:border-navy/40"
         >
           <p className="text-sm font-semibold text-navy dark:text-white">
-            {selectedAssessments.size} candidate{selectedAssessments.size !== 1 ? "s" : ""} selected
+            {selectedRows.length} candidate{selectedRows.length !== 1 ? "s" : ""} selected
           </p>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="ghost" className="text-xs" onClick={() => setSelectedAssessments(new Set())}>
@@ -282,7 +288,7 @@ export default function ApcPage() {
               onClick={() => { setBulkScheduleErrors([]); setBulkScheduleDialog(true); }}
             >
               <Calendar className="mr-2 h-4 w-4" />
-              Schedule {selectedAssessments.size} Selected
+              Schedule {selectedRows.length} Selected
             </Button>
           </div>
         </motion.div>
@@ -318,15 +324,15 @@ export default function ApcPage() {
                           type="checkbox"
                           className="h-4 w-4 rounded border-white/40 bg-transparent accent-gold cursor-pointer"
                           checked={
-                            assessments.some((a) => a.status === "Requested") &&
-                            assessments.filter((a) => a.status === "Requested").every((a) => selectedAssessments.has(a.id))
+                            assessments.some(eligible) &&
+                            assessments.filter(eligible).every((a) => selectedAssessments.has(a.id))
                           }
                           onChange={toggleSelectAll}
-                          disabled={!assessments.some((a) => a.status === "Requested")}
+                          disabled={!assessments.some(eligible)}
                         />
                       </th>
                     )}
-                    {["Candidate", "Category", "Status", "Assessment Period", "Score", "Actions"].map((h) => (
+                    {["Candidate", "Category", "Status", "Payment", "Assessment Period", "Score", "Actions"].map((h) => (
                       <th key={h} className="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-white">
                         {h}
                       </th>
@@ -347,9 +353,9 @@ export default function ApcPage() {
                           <input
                             type="checkbox"
                             className="h-4 w-4 rounded border-zinc-300 dark:border-zinc-700 accent-navy dark:accent-gold cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
-                            checked={selectedAssessments.has(apc.id)}
+                            checked={eligible(apc) && selectedAssessments.has(apc.id)}
                             onChange={() => toggleSelectAssessment(apc.id)}
-                            disabled={apc.status !== "Requested"}
+                            disabled={!eligible(apc)}
                           />
                         </td>
                       )}
@@ -394,6 +400,12 @@ export default function ApcPage() {
                       <td className="px-5 py-4">
                         <StatusBadge status={apc.status} />
                       </td>
+                      <td className="px-5 py-4 text-xs">
+                        <Badge variant="outline" className={apc.paymentReadiness?.canSchedule ? "text-emerald-700 border-emerald-200" : "text-amber-700 border-amber-200"}>
+                          {apc.paymentReadiness?.canSchedule ? "Paid & verified" : apc.paymentReadiness?.status === "Paid" ? "Membership fees outstanding" : (apc.paymentReadiness?.status || "Not issued").replaceAll("_", " ")}
+                        </Badge>
+                        <p className="mt-1 text-muted-foreground">{apc.paymentReadiness?.reason || "Payment status unavailable"}</p>
+                      </td>
                       <td className="px-5 py-4 text-xs text-zinc-600 dark:text-zinc-400">
                         {apc.assessmentPeriodStart ? (
                           <>
@@ -415,6 +427,8 @@ export default function ApcPage() {
                             <Button
                               size="sm"
                               className="h-7 text-xs bg-gold text-[#1a1a1a] hover:bg-gold/90 border-none font-bold"
+                              disabled={!eligible(apc)}
+                              title={apc.paymentReadiness?.reason}
                               onClick={() => { setScheduleError(""); setScheduleDialog(apc); setScheduleForm({ periodStart: "", periodEnd: "" }); }}
                             >
                               Schedule Board
@@ -501,11 +515,11 @@ export default function ApcPage() {
           <ApcPaymentNotice />
           {bulkScheduleErrors.length > 0 && <div className="max-h-48 overflow-y-auto space-y-2">{bulkScheduleErrors.map((error, index) => <ApcPaymentNotice key={index} error={error} />)}</div>}
           <div className="space-y-1 py-1 mb-2 p-3 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-            <p className="font-semibold text-sm text-navy dark:text-white">{selectedAssessments.size} candidate{selectedAssessments.size !== 1 ? "s" : ""} selected</p>
+            <p className="font-semibold text-sm text-navy dark:text-white">{selectedRows.length} candidate{selectedRows.length !== 1 ? "s" : ""} selected</p>
             <p className="text-xs text-muted-foreground">All selected candidates will be assigned the same assessment period.</p>
           </div>
           {(() => {
-            const selectedRows = assessments.filter((a) => selectedAssessments.has(a.id));
+            const selectedRows = assessments.filter((a) => eligible(a) && selectedAssessments.has(a.id));
             const withRecs = selectedRows.filter((a) => formatMonthPeriod(a.boardRecommendedPeriodStart, a.boardRecommendedPeriodEnd));
             if (withRecs.length === 0) return null;
             return (

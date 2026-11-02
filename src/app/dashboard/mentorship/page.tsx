@@ -825,6 +825,13 @@ export default function Mentorship() {
       </>
       )}
 
+      {assignment?.status === 'Approved' && apcData?.assessments?.some((a: { status: string }) => a.status === 'Requested') && (
+        <div role="note" className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Your mentorship upgrade request is approved. The APC + Stamp Fee invoice includes any unpaid membership year needed to cover two years. Assessment scheduling becomes available once the invoice is paid and verified.
+          <Link href="/dashboard/payments" className="ml-1 font-semibold underline">View your invoice and payment status</Link>
+        </div>
+      )}
+
       {/* APC Assessment History Panel */}
       <Card className="border-zinc-200 dark:border-zinc-800 shadow-sm mt-8">
         <CardHeader className="pb-4 border-b border-zinc-100 dark:border-zinc-800/60">

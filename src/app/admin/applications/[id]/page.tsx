@@ -373,7 +373,7 @@ export default function Review({ params }: PageProps) {
         if (app?.mentorshipAssignment?.apcReadiness !== "Ready") {
           // Do nothing, awardAssociateMutation handles the success toast for Associate route
         } else {
-          toast.success("Mentorship upgrade approved! Redirecting to APC assessment…");
+          toast.success("Mentorship approved. APC invoice issued; payment is required before scheduling.");
           if (data?.apcAssessmentId) {
             router.push(`/admin/apc/${data.apcAssessmentId}`);
           } else {

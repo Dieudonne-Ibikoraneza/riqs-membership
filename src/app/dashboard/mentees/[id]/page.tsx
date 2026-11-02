@@ -39,8 +39,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import PDFViewer from "@/components/ui/pdf-viewer";
-import ImageViewer from "@/components/ui/image-viewer";
+import DocumentViewer from "@/components/ui/document-viewer";
 import { queryKeys } from "@/services/queryKeys";
 import { applicantServices } from "@/services/applicant.services";
 import { logbookServices } from "@/services/logbook.services";
@@ -56,10 +55,7 @@ function formatMonthYear(val?: string) {
   return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
 }
 
-function isImageFile(url?: string) {
-  if (!url) return false;
-  return /\.(jpe?g|png|gif|webp)$/i.test(url.split("?")[0]);
-}
+
 
 export default function MenteeDetail({ params }: PageProps) {
   const { id } = React.use(params);
@@ -444,11 +440,7 @@ export default function MenteeDetail({ params }: PageProps) {
                           style={{ pointerEvents: isActive ? "auto" : "none" }}
                         >
                           <div className="relative h-full w-full rounded-md border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
-                            {isImageFile(d.url) ? (
-                              <ImageViewer src={d.url} alt={d.name} fileName={d.name} />
-                            ) : (
-                              <PDFViewer src={d.url} fileName={`${d.name}.pdf`} />
-                            )}
+                            <DocumentViewer src={d.url} name={d.name} />
                           </div>
                         </motion.div>
                       );

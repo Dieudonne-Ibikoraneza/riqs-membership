@@ -529,7 +529,7 @@ export default function Review({ params }: PageProps) {
   }
   if (app?.mentorship?.yearOneReportUrl) {
     mentorshipDocuments.push({
-      name: 'Year 1 Annual Report',
+      name: 'Year 1 CPD Activities',
       url: `${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(app.mentorship.yearOneReportUrl)}&token=${token}`,
       originalFileUrl: app.mentorship.yearOneReportUrl,
       documentType: 'Annual_Report'
@@ -537,7 +537,7 @@ export default function Review({ params }: PageProps) {
   }
   if (app?.mentorship?.yearTwoReportUrl) {
     mentorshipDocuments.push({
-      name: 'Year 2 Annual Report',
+      name: 'Year 2 CPD Activities',
       url: `${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(app.mentorship.yearTwoReportUrl)}&token=${token}`,
       originalFileUrl: app.mentorship.yearTwoReportUrl,
       documentType: 'Annual_Report'

@@ -178,14 +178,14 @@ export default function MenteeDetail({ params }: PageProps) {
 
   if (mentee.yearOneReportUrl) {
     docs.push({
-      name: "Year 1 Annual Report",
+      name: "Year 1 CPD Activities",
       url: `${apiBase}/files/downloadByUrl?url=${encodeURIComponent(mentee.yearOneReportUrl)}&token=${token}`,
       documentType: "Annual_Report",
     });
   }
   if (mentee.yearTwoReportUrl) {
     docs.push({
-      name: "Year 2 Annual Report",
+      name: "Year 2 CPD Activities",
       url: `${apiBase}/files/downloadByUrl?url=${encodeURIComponent(mentee.yearTwoReportUrl)}&token=${token}`,
       documentType: "Annual_Report",
     });
@@ -395,7 +395,7 @@ export default function MenteeDetail({ params }: PageProps) {
         <div className="lg:col-span-3">
           <Card className="border-zinc-100 dark:border-zinc-800 flex flex-col sticky top-2 h-[calc(100vh-5rem)] shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between border-b border-zinc-100 dark:border-zinc-800 py-3 px-4 shrink-0">
-              <CardTitle className="text-sm font-bold text-navy">Logbooks &amp; Annual Reports</CardTitle>
+              <CardTitle className="text-sm font-bold text-navy">Logbooks &amp; CPD Activities</CardTitle>
             </CardHeader>
             <CardContent className="p-4 flex-1 flex flex-col overflow-hidden bg-zinc-50/30 dark:bg-zinc-950/30">
               {docs.length === 0 ? (
@@ -403,8 +403,8 @@ export default function MenteeDetail({ params }: PageProps) {
                   <div className="bg-zinc-100 dark:bg-zinc-800/50 p-4 rounded-full mb-4">
                     <FileText className="h-8 w-8 opacity-50" />
                   </div>
-                  <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">No logbooks or reports yet</h3>
-                  <p className="text-sm max-w-xs mx-auto">This mentee has not submitted any logbook entries or annual reports yet.</p>
+                  <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">No logbooks or CPD activities yet</h3>
+                  <p className="text-sm max-w-xs mx-auto">This mentee has not submitted any logbook entries or CPD activities yet.</p>
                 </div>
               ) : (
                 <Tabs
@@ -415,7 +415,7 @@ export default function MenteeDetail({ params }: PageProps) {
                   <div className="flex flex-col mb-4">
                     <div className="flex items-center gap-1.5 px-2 pb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                       <MoveHorizontal className="w-3.5 h-3.5 opacity-70" />
-                      <span>Scroll horizontally to view all logbooks and reports</span>
+                      <span>Scroll horizontally to view all logbooks and CPD activities</span>
                     </div>
                     <TabsList className="flex w-full h-auto overflow-x-auto justify-start bg-zinc-100 dark:bg-zinc-800 p-1.5 rounded-lg gap-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                       {docs.map((d, i) => (

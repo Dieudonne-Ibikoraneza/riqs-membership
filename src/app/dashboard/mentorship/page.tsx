@@ -80,7 +80,7 @@ export default function Mentorship() {
   const isAssociate = profileData?.profile?.membershipClass === "Associate" || profileData?.application?.category_name?.includes("Associate");
   const isFullyUpgraded = ["Professional", "Fellow", "Technologist"].includes(profileData?.profile?.membershipClass || "");
 
-  // 4. Mutation: Upload Two Year Report (Graduate scope)
+  // 4. Mutation: Upload CPD Activities for Both Years (Graduate scope)
   const uploadReportMutation = useMutation({
     mutationFn: async ({ file, year }: { file: File, year: "1" | "2" }) => {
       if (!profileData?.application?.id) {
@@ -101,11 +101,11 @@ export default function Mentorship() {
       });
     },
     onSuccess: (_, variables) => {
-      toast.success(`Year ${variables.year} Report uploaded successfully!`);
+      toast.success(`Year ${variables.year} CPD Activities uploaded successfully!`);
       queryClient.invalidateQueries({ queryKey: ["mentorshipProgress"] });
     },
     onError: (err: any) => {
-      toast.error(err.response?.data?.error || "Failed to upload annual report.");
+      toast.error(err.response?.data?.error || "Failed to upload CPD activities.");
     },
     onSettled: () => {
       setTimeout(() => setReportUploadProgress({ year: null, progress: 0 }), 1000);
@@ -180,7 +180,7 @@ export default function Mentorship() {
     (tx: any) => tx.txType === 'Annual_Renewal' && tx.status === 'Paid'
   );
 
-  // Mentorship progression (logbook uploads, annual reports, upgrade requests) previously had
+  // Mentorship progression (logbook uploads, CPD activities, upgrade requests) previously had
   // no gate at all here — a member whose application was still under review, or whose
   // approved-application first-year fee was Unpaid/Pending, could still fully drive the whole
   // mentorship process without ever activating that membership class. Mirrors the same
@@ -260,7 +260,7 @@ export default function Mentorship() {
             </h2>
             <p className="text-sm text-muted-foreground max-w-md mx-auto leading-relaxed">
               {!isApproved
-                ? "Mentorship progression — mentor assignment, logbook uploads, annual reports, and upgrade requests — opens once your application has been approved."
+                ? "Mentorship progression — mentor assignment, logbook uploads, CPD activities, and upgrade requests — opens once your application has been approved."
                 : "Your application has been approved, but your first-year membership fee hasn't cleared yet. Please pay it before continuing your mentorship progression."}
             </p>
             {isApproved && !isFirstYearFeeCleared && (
@@ -549,7 +549,7 @@ export default function Mentorship() {
         </Card>
       )}
 
-      {/* ─── Upgrade & Annual Report Panel ─── */}
+      {/* ─── Upgrade & CPD Activities Panel ─── */}
       <Card className="border-zinc-200 dark:border-zinc-800 shadow-sm relative overflow-hidden bg-gradient-to-br from-zinc-50 via-white to-blue-50/30 dark:from-zinc-950 dark:via-zinc-900 dark:to-blue-950/10">
         <CardHeader className="pb-4 border-b border-zinc-100 dark:border-zinc-800/60">
           <CardTitle className="text-navy dark:text-zinc-150 text-base font-bold font-sans flex items-center gap-2">
@@ -592,14 +592,14 @@ export default function Mentorship() {
                     onClick={() => setActiveReportTab('year1')}
                     className={cn("text-xs font-bold uppercase tracking-wider pb-3 -mb-[13px] border-b-2 transition-all cursor-pointer", activeReportTab === 'year1' ? "border-gold text-gold" : "border-transparent text-muted-foreground hover:text-navy dark:hover:text-zinc-200")}
                   >
-                    Year 1 Report
+                    Year 1 CPD Activities
                   </button>
                   {hasYear1Report && (
                     <button 
                       onClick={() => setActiveReportTab('year2')}
                       className={cn("text-xs font-bold uppercase tracking-wider pb-3 -mb-[13px] border-b-2 transition-all cursor-pointer", activeReportTab === 'year2' ? "border-gold text-gold" : "border-transparent text-muted-foreground hover:text-navy dark:hover:text-zinc-200")}
                     >
-                      Year 2 Report
+                      Year 2 CPD Activities
                     </button>
                   )}
                 </div>
@@ -623,7 +623,7 @@ export default function Mentorship() {
                         {hasYear1Report ? (
                           <div className="h-[500px] w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 flex items-center justify-center bg-zinc-50 dark:bg-zinc-900/50">
                             {isYear1Image ? (
-                              <ImageViewer src={`${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(assignment?.yearOneReportUrl)}&token=${token}`} alt="Year 1 Report" fileName="Year_1_Report.png" />
+                              <ImageViewer src={`${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(assignment?.yearOneReportUrl)}&token=${token}`} alt="Year 1 CPD Activities" fileName="Year_1_CPD_Activities.png" />
                             ) : (
                               <PDFViewer 
                                   src={`${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(assignment?.yearOneReportUrl)}&token=${token}`} 
@@ -651,14 +651,14 @@ export default function Mentorship() {
                           <div 
                             className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:border-gold transition-all h-[500px]"
                             onClick={() => {
-                              if ((mentorshipProgress?.entriesCount || 0) < 1) return toast.error("Upload Year 1 logbook before attaching Year 1 Report.");
+                              if ((mentorshipProgress?.entriesCount || 0) < 1) return toast.error("Upload Year 1 logbook before attaching Year 1 CPD Activities.");
                               document.getElementById("report-upload-input-1")?.click();
                             }}
                           >
                             <div className="h-12 w-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
                               <Upload className="h-6 w-6" />
                             </div>
-                            <p className="text-sm font-bold text-navy dark:text-zinc-200">Upload Year 1 Report</p>
+                            <p className="text-sm font-bold text-navy dark:text-zinc-200">Upload Year 1 CPD Activities</p>
                             <p className="text-xs text-muted-foreground mt-1">Click to browse or drag and drop</p>
                           </div>
                         )}
@@ -669,7 +669,7 @@ export default function Mentorship() {
                         {hasYear2Report ? (
                           <div className="h-[500px] w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 flex items-center justify-center bg-zinc-50 dark:bg-zinc-900/50">
                             {isYear2Image ? (
-                              <ImageViewer src={`${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(assignment?.yearTwoReportUrl)}&token=${token}`} alt="Year 2 Report" fileName="Year_2_Report.png" />
+                              <ImageViewer src={`${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(assignment?.yearTwoReportUrl)}&token=${token}`} alt="Year 2 CPD Activities" fileName="Year_2_CPD_Activities.png" />
                             ) : (
                               <PDFViewer 
                                   src={`${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(assignment?.yearTwoReportUrl)}&token=${token}`} 
@@ -697,14 +697,14 @@ export default function Mentorship() {
                           <div 
                             className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:border-gold transition-all h-[500px]"
                             onClick={() => {
-                              if (!logbookComplete) return toast.error("You must upload both logbooks before attaching Year 2 Report.");
+                              if (!logbookComplete) return toast.error("You must upload both logbooks before attaching Year 2 CPD Activities.");
                               document.getElementById("report-upload-input-2")?.click();
                             }}
                           >
                             <div className="h-12 w-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
                               <Upload className="h-6 w-6" />
                             </div>
-                            <p className="text-sm font-bold text-navy dark:text-zinc-200">Upload Year 2 Report</p>
+                            <p className="text-sm font-bold text-navy dark:text-zinc-200">Upload Year 2 CPD Activities</p>
                             <p className="text-xs text-muted-foreground mt-1">Click to browse or drag and drop</p>
                           </div>
                         )}
@@ -758,7 +758,7 @@ export default function Mentorship() {
                       className="w-full gap-2 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 font-semibold group-hover:border-zinc-300 transition-colors"
                       disabled={!hasReport || isRenewalLocked || requestUpgradeMutation.isPending}
                       onClick={() => {
-                        if (!hasReport) return toast.error("Please upload both Year 1 and Year 2 Reports first.");
+                        if (!hasReport) return toast.error("Please upload CPD activities for both Year 1 and Year 2 first.");
                         requestUpgradeMutation.mutate("Not_Ready");
                       }}
                     >
@@ -789,7 +789,7 @@ export default function Mentorship() {
                       className="w-full gap-2 bg-gradient-to-r from-gold to-yellow-600 text-[#1a1a1a] hover:from-yellow-500 hover:to-gold font-bold shadow-md hover:shadow-lg transition-all border-none"
                       disabled={!hasReport || isRenewalLocked || requestUpgradeMutation.isPending}
                       onClick={() => {
-                        if (!hasReport) return toast.error("Please upload both Year 1 and Year 2 Reports first.");
+                        if (!hasReport) return toast.error("Please upload CPD activities for both Year 1 and Year 2 first.");
                         requestUpgradeMutation.mutate("Ready");
                       }}
                     >
@@ -804,7 +804,7 @@ export default function Mentorship() {
                 <div className="flex items-start gap-2 p-3 rounded bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-xs text-amber-800 dark:text-amber-400 font-sans">
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
                   <span>
-                    Please upload both Annual Reports (Year 1 and Year 2) using the buttons above.
+                    Please upload CPD activities for both Year 1 and Year 2 using the buttons above.
                   </span>
                 </div>
               )}

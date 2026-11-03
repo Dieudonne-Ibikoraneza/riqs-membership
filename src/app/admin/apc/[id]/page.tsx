@@ -146,7 +146,7 @@ export default function ApcDetailPage({ params }: PageProps) {
         if (mAssignment) {
           if (mAssignment.yearOneReportUrl) {
             mentorshipDocuments.push({
-              name: 'Year 1 Annual Report',
+              name: 'Year 1 CPD Activities',
               url: `${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(mAssignment.yearOneReportUrl)}&token=${token}`,
               originalFileUrl: mAssignment.yearOneReportUrl,
               documentType: 'Annual_Report'
@@ -154,7 +154,7 @@ export default function ApcDetailPage({ params }: PageProps) {
           }
           if (mAssignment.yearTwoReportUrl) {
             mentorshipDocuments.push({
-              name: 'Year 2 Annual Report',
+              name: 'Year 2 CPD Activities',
               url: `${baseUrl}/files/downloadByUrl?url=${encodeURIComponent(mAssignment.yearTwoReportUrl)}&token=${token}`,
               originalFileUrl: mAssignment.yearTwoReportUrl,
               documentType: 'Annual_Report'

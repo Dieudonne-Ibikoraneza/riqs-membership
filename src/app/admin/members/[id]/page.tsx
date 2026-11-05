@@ -90,6 +90,7 @@ export default function AdminMemberProfilePage() {
   const router = useRouter();
   const { role, email: currentUserEmail } = useAuth();
   const canManageMemberStatus = ["Admin", "Approver"].includes(role || "");
+  const canAssignMentors = ["Admin", "Approver"].includes(role || "");
   const canDeleteMember = role === "Admin";
   const [member, setMember] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -161,16 +162,16 @@ export default function AdminMemberProfilePage() {
   }, [id]);
 
   useEffect(() => {
-    if (!mentorDialogOpen) return;
+    if (!canAssignMentors || !mentorDialogOpen) return;
     setMentorLoading(true);
     getMentorsForAssignment()
       .then((result) => setMentorOptions(result.mentors))
       .catch((error: any) => toast.error(error.response?.data?.error || "Failed to load mentors."))
       .finally(() => setMentorLoading(false));
-  }, [mentorDialogOpen]);
+  }, [canAssignMentors, mentorDialogOpen]);
 
   const saveMentorAssignment = async () => {
-    if (!app?.id || !selectedMentor) return;
+    if (!canAssignMentors || !app?.id || !selectedMentor) return;
     setMentorSaving(true);
     try {
       await assignMentorToApplication(app.id, selectedMentor);
@@ -480,7 +481,7 @@ export default function AdminMemberProfilePage() {
       {/* MAIN CONTENT */}
       <div className="max-w-7xl mx-auto pb-12 px-2 sm:px-4 lg:px-8 relative pt-6">
 
-      {isGraduate && (
+      {canAssignMentors && isGraduate && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -1234,7 +1235,7 @@ export default function AdminMemberProfilePage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={mentorDialogOpen} onOpenChange={setMentorDialogOpen}>
+      {canAssignMentors && (<Dialog open={mentorDialogOpen} onOpenChange={setMentorDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{hasMentor ? "Change assigned mentor" : "Assign a mentor"}</DialogTitle>
@@ -1261,7 +1262,7 @@ export default function AdminMemberProfilePage() {
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>)}
 
       {/* Floating Email Button - removed (icon in header handles this) */}
 

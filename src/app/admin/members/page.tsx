@@ -78,6 +78,7 @@ export default function AdminMembers() {
   const router = useRouter();
   const { role, email: currentUserEmail } = useAuth();
   const canManageMemberStatus = ["Admin", "Approver"].includes(role || "");
+  const canAssignMentors = ["Admin", "Approver"].includes(role || "");
   const canDeleteMember = role === "Admin";
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -279,6 +280,7 @@ export default function AdminMembers() {
     (locFilter !== "all" ? 1 : 0);
 
   const handleAutoAssignMentors = async () => {
+    if (!canAssignMentors) return;
     setIsAutoAssigning(true);
     try {
       const result = await autoAssignGraduateMentors();
@@ -373,7 +375,7 @@ export default function AdminMembers() {
               </Button>
             </Link>
           )}
-          {canManageMemberStatus && (
+          {canAssignMentors && (
             <Button
               variant="outline"
               onClick={handleAutoAssignMentors}
@@ -404,13 +406,13 @@ export default function AdminMembers() {
         </div>
       </div>
 
-      {!!data?.unassignedGraduateCount && (
+      {canAssignMentors && !!data?.unassignedGraduateCount && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span><strong>{data.unassignedGraduateCount} Graduate member{data.unassignedGraduateCount === 1 ? " is" : "s are"} currently without a mentor.</strong> Review their profiles or use auto-assignment.</span>
           </div>
-          {canManageMemberStatus && <Button size="sm" onClick={handleAutoAssignMentors} disabled={isAutoAssigning} className="bg-amber-600 text-white hover:bg-amber-700">Assign available mentors</Button>}
+          {canAssignMentors && <Button size="sm" onClick={handleAutoAssignMentors} disabled={isAutoAssigning} className="bg-amber-600 text-white hover:bg-amber-700">Assign available mentors</Button>}
         </div>
       )}
 
@@ -651,7 +653,7 @@ export default function AdminMembers() {
                       "border-b border-zinc-100 dark:border-zinc-800/80 transition-colors hover:bg-gold/5 cursor-pointer",
                       i % 2 === 1 && "bg-zinc-50/20 dark:bg-zinc-950/10",
                       selectedIds.includes(m.id) && "bg-gold/10 dark:bg-gold/20",
-                      String(m.category || "").toLowerCase().includes("graduate") && !m.mentorAssigned && "bg-amber-50/80 dark:bg-amber-950/20 border-l-4 border-l-amber-500"
+                      canAssignMentors && String(m.category || "").toLowerCase().includes("graduate") && !m.mentorAssigned && "bg-amber-50/80 dark:bg-amber-950/20 border-l-4 border-l-amber-500"
                     )}
                   >
                     <td className="px-5 py-4" onClick={(e) => e.stopPropagation()}>
@@ -710,7 +712,7 @@ export default function AdminMembers() {
                               Mentor
                             </Badge>
                           )}
-                          {String(m.category || "").toLowerCase().includes("graduate") && !m.mentorAssigned && (
+                          {canAssignMentors && String(m.category || "").toLowerCase().includes("graduate") && !m.mentorAssigned && (
                             <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-amber-100 text-amber-800 border-amber-300 uppercase tracking-wider font-bold">
                               <AlertTriangle className="h-2.5 w-2.5 mr-1" /> No mentor
                             </Badge>

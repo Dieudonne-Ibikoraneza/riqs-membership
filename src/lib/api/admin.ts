@@ -566,6 +566,17 @@ export async function getMemberById(id: string): Promise<any> {
   return data;
 }
 
+export type MemberIdentityPatch = {
+  phoneNumber?: string | null;
+  nationalIdOrPassport?: string | null;
+  dateOfBirth?: string | null;
+  gender?: 'Male' | 'Female' | null;
+};
+export async function updateMemberIdentity(id: string, patch: MemberIdentityPatch): Promise<{ message: string }> {
+  const { data } = await axiosClient.patch(`/admin/members/${id}/profile`, patch);
+  return data;
+}
+
 export async function changeMembershipCategory(id: string, newCategoryId: string): Promise<{ message: string; member: any }> {
   const { data } = await axiosClient.post(`/admin/members/${id}/change-category`, { newCategoryId });
   return data;

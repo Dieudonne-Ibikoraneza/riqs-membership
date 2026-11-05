@@ -1,5 +1,6 @@
 "use client";
 
+import { MemberIdentityEditor } from "@/components/MemberIdentityEditor";
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -90,6 +91,7 @@ export default function AdminMemberProfilePage() {
   const router = useRouter();
   const { role, email: currentUserEmail } = useAuth();
   const canManageMemberStatus = ["Admin", "Approver"].includes(role || "");
+  const canEditMemberProfile = ["Admin", "Admin_Assistant"].includes(role || "");
   const canAssignMentors = ["Admin", "Approver"].includes(role || "");
   const canDeleteMember = role === "Admin";
   const [member, setMember] = useState<any>(null);
@@ -630,7 +632,10 @@ export default function AdminMemberProfilePage() {
               </div>
 
               <div className="mt-8 space-y-4">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2 px-1">Contact & Identity</h3>
+                <div className="flex items-center justify-between gap-2 mb-2 px-1">
+                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Contact & Identity</h3>
+                  {canEditMemberProfile && <MemberIdentityEditor member={member} onSaved={fetchMember} />}
+                </div>
                 <div className="space-y-3 p-1">
                   {[
                     { icon: Phone, label: member.phoneNumber },

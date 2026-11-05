@@ -6,6 +6,11 @@ import * as XLSX from "xlsx";
 // row list. All parsing/cleanup happens here, client-side — the backend only ever receives the
 // final, admin-confirmed structured rows, never the raw file.
 
+export function currentImportExpiryDate(now = new Date()): string {
+  const year = new Date(now.getTime() + 2 * 60 * 60 * 1000).getUTCFullYear();
+  return `${year}-12-31`;
+}
+
 export type SourceSheet = "PROF_TECH" | "GRADUATE";
 
 export interface ParsedImportRow {
@@ -260,14 +265,9 @@ function parseProfTechSheet(matrix: unknown[][], headerRowIdx: number): { rows: 
       categoryCode,
       membershipIdOverride,
       registrationYear,
-      // Dec 31 of whichever year the import is actually run in — not a fixed year. This sheet's
-      // embedded reg-number year is a permanent original-signup year, not a renewal tracker, so
-      // it must never be used for expiry (unlike the GRADUATE sheet's own YEAR OF REGISTRATION
-      // column, which genuinely is a last-renewal-year tracker and stays as-is). Previously this
-      // was hardcoded to "2026-12-31" to match the roster file's own "as of January 2026"
-      // snapshot date — correct only for the specific year the file was current for, and wrong
-      // (already-expired on arrival) for every import run afterward.
-      membershipExpiresAt: `${new Date().getFullYear()}-12-31`,
+      // Both roster sheets receive coverage through December 31 of the import year.
+      // The embedded registration year remains historical and never sets expiry.
+      membershipExpiresAt: currentImportExpiryDate(),
       blacklisted,
       include,
       reason,
@@ -324,7 +324,7 @@ function parseGraduateSheet(matrix: unknown[][], headerRowIdx: number): { rows: 
       // real misbehavior, not a status genuinely worth resurrecting. Matches the PROF_TECH sheet's
       // same fix; the admin now separately ensures each imported member's annual fee is actually
       // cleared before/alongside the import rather than relying on this date to encode that.
-      membershipExpiresAt: `${new Date().getFullYear()}-12-31`,
+      membershipExpiresAt: currentImportExpiryDate(),
       blacklisted: false,
       include,
       reason,
@@ -406,6 +406,6 @@ export function toSubmitRow(row: ParsedImportRow): BulkImportSubmitRow {
     categoryCode: row.categoryCode,
     membershipIdOverride: row.membershipIdOverride,
     registrationYear: row.registrationYear,
-    membershipExpiresAt: row.membershipExpiresAt,
+    membershipExpiresAt: currentImportExpiryDate(),
   };
 }

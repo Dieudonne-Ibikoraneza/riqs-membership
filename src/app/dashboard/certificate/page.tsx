@@ -330,7 +330,9 @@ function CertificateContent() {
       const imgData = canvas.toDataURL("image/png", 1.0);
       pdf.addImage(imgData, "PNG", 0, 0, pageWidth, pageHeight);
       const certFileLabel = isMembershipCertMode ? "Membership_Certificate" : "Practicing_License";
-      pdf.save(`RIQS_${certFileLabel}_${profileData.profile.fullName.replace(/\s+/g, "_")}_2026.pdf`);
+      const validityYear = new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone: 'Africa/Kigali' })
+        .format(new Date(profileData.profile.membershipExpiresAt || Date.now()));
+      pdf.save(`RIQS_${certFileLabel}_${profileData.profile.fullName.replace(/\s+/g, "_")}_${validityYear}.pdf`);
 
       toast.success(`${isMembershipCertMode ? "Certificate" : "License"} PDF downloaded successfully!`);
     } catch (err) {
@@ -369,7 +371,13 @@ function CertificateContent() {
     let buttonLabel = "Go to Application";
     let buttonHref = "/dashboard/application";
 
-    if (appStatus === "Draft") {
+    if (categoryFeePending) {
+      badgeText = "New Category Annual Fee Required";
+      descText = "Please pay the new category annual membership fee and complete verification to unlock your credentials.";
+      showButton = true;
+      buttonLabel = "Go to Payments";
+      buttonHref = "/dashboard/payments";
+    } else if (appStatus === "Draft") {
       badgeText = "Draft Registration";
       descText = "Your membership application is currently in Draft. Please head to the Application section to fill in your personal details, education, employment, and submit it for Board review.";
       showButton = true;

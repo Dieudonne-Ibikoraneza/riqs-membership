@@ -1,5 +1,6 @@
 "use client";
 
+import { useMembershipExpired } from '@/hooks/useMembershipExpired';
 import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { certificateSignatoriesKey, getCertificateSignatories } from "@/services/certificateSignatory.services";
@@ -68,6 +69,7 @@ type CardProfile = Omit<ApplicantProfileResponse, "profile" | "application"> & {
 };
 
 export function MembershipCard({ profileData }: { profileData?: CardProfile }) {
+  const membershipExpired = useMembershipExpired(profileData?.profile?.membershipExpiresAt);
   const categoryFeePending = profileData?.profile?.membershipClass === (profileData?.application as any)?.pendingUpgradeClass && profileData?.financialTransactions?.some((tx: any) => tx.categoryActivationAssessmentId && tx.status !== 'Paid');
   const { data: signatories, isError: signatoriesError } = useQuery({
     queryKey: certificateSignatoriesKey,
@@ -121,7 +123,7 @@ export function MembershipCard({ profileData }: { profileData?: CardProfile }) {
     m.membershipGrade = rawGrade.replace(/_/g, " ");
     m.practiceGrade = m.membershipGrade;
     m.practiceLicenceNo = `LPQS/${new Date().getFullYear()}/${profileData?.profile?.id?.slice(0, 4).toUpperCase() || "0001"}`;
-    m.status = categoryFeePending ? "PENDING CATEGORY FEE" : profileData?.application?.status === "Approved" ? "ACTIVE" : "PENDING";
+    m.status = membershipExpired ? "EXPIRED" : categoryFeePending ? "PENDING CATEGORY FEE" : profileData?.application?.status === "Approved" ? "ACTIVE" : "PENDING";
     
     let validUntilDate: Date | null = null;
     if (profileData?.profile.membershipExpiresAt) {
@@ -414,7 +416,7 @@ function CardFront({ m, registrarName, isLoading, qrLoading, onPhotoError }: { r
           <Row label="MEMBERSHIP GRADE" value={m.membershipGrade} />
           <Row label="PRACTICE GRADE" value={m.practiceGrade} valueColor={GOLD} />
           <Row label="REGISTRATION NUMBER" value={m.membershipNo} />
-          <Row label="REGISTRATION STATUS" value={m.status} valueColor="#16a34a" />
+          <Row label="REGISTRATION STATUS" value={m.status} valueColor={m.status === "ACTIVE" ? "#16a34a" : "#dc2626"} />
           {m.email && <Row label="EMAIL" value={m.email} fontSize="1.6cqw" />}
           {m.phone && <Row label="PHONE" value={m.phone} fontSize="1.6cqw" />}
           <Row label="ISSUE DATE" value={m.issueDate} />

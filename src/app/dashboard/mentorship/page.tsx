@@ -176,10 +176,6 @@ export default function Mentorship() {
   const approvedAt = profileData?.application?.approvedAt;
   const financialTransactions = profileData?.financialTransactions || [];
 
-  const renewalCleared = financialTransactions.some(
-    (tx: any) => tx.txType === 'Annual_Renewal' && tx.status === 'Paid'
-  );
-
   // Mentorship progression (logbook uploads, CPD activities, upgrade requests) previously had
   // no gate at all here — a member whose application was still under review, or whose
   // approved-application first-year fee was Unpaid/Pending, could still fully drive the whole
@@ -199,8 +195,8 @@ export default function Mentorship() {
     ? Math.floor((Date.now() - new Date(approvedAt).getTime()) / (1000 * 60 * 60 * 24 * 30.44))
     : 0;
 
-  const renewalDue = monthsElapsed >= 12;
-  const isRenewalLocked = renewalDue && !renewalCleared;
+  const membershipExpiry = profileData?.profile?.membershipExpiresAt;
+  const isRenewalLocked = !!membershipExpiry && Date.now() >= new Date(membershipExpiry).getTime();
 
   const logbookComplete = (mentorshipProgress?.entriesCount || 0) >= 2;
   const logbookPercentage = Math.min(100, (mentorshipProgress?.entriesCount || 0) * 50);
@@ -536,7 +532,7 @@ export default function Mentorship() {
               <div>
                 <div className="font-bold text-red-800 dark:text-red-300 text-sm">Annual Renewal Required — Mentorship Access Locked</div>
                 <p className="text-xs text-red-700 dark:text-red-400 font-sans mt-1 leading-relaxed max-w-xl">
-                  Your first membership year ended {monthsElapsed} months ago. To continue logging hours and requesting your upgrade, pay your annual renewal fee ({((profileData?.application as any)?.annual_renewal_fee || 50000).toLocaleString()} RWF) and upload your Annual Report. Pay by Mobile Money and your access is restored instantly — a manually-uploaded proof of payment needs our team to verify it first.
+                  Your paid membership coverage has expired. To continue logging hours and requesting your upgrade, pay your annual renewal fee ({((profileData?.application as any)?.annual_renewal_fee || 50000).toLocaleString()} RWF) and upload your Annual Report. Pay by Mobile Money and your access is restored instantly — a manually-uploaded proof of payment needs our team to verify it first.
                 </p>
               </div>
             </div>

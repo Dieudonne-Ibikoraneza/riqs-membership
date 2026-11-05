@@ -163,8 +163,12 @@ export default function Payments() {
   const isExpiringSoon = membershipExpiresAt && (membershipExpiresAt.getTime() - new Date().getTime() < 30 * 24 * 60 * 60 * 1000);
   const needsRenewal = isExpired || isExpiringSoon;
 
+  const isAdvanceRenewal = unpaidTx?.txType === 'Annual_Renewal' && unpaidTx.status === 'Unpaid'
+    && !!unpaidTx.renewalDueAt && new Date(unpaidTx.renewalDueAt).getTime() > Date.now();
+
   if (unpaidTx) {
     displayDesc = unpaidTx.status === "Failed" ? `${feeLabel(unpaidTx.txType)} Failed` : feeLabel(unpaidTx.txType) + " Due";
+    if (isAdvanceRenewal) displayDesc = "Next Annual Renewal — Pay Ahead";
     displayAmount = `${unpaidTx.currency} ${Number(unpaidTx.amount).toLocaleString()}`;
     defaultTxType = unpaidTx.txType;
     defaultAmountNum = unpaidTx.amount;
@@ -454,6 +458,9 @@ export default function Payments() {
                 <div className="text-2xl font-bold text-navy dark:text-zinc-100 mt-1">
                   {isLoading ? <div className="h-7 w-32 bg-zinc-100 dark:bg-zinc-800 rounded animate-pulse" /> : displayAmount}
                 </div>
+                {isAdvanceRenewal && (
+                  <p className="mt-2 text-sm text-muted-foreground">You can pay this invoice early to add another year to your membership expiry.</p>
+                )}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-muted-foreground">
                   {canUpload && !isUpToDate && (
                     <span className="flex items-center gap-1">

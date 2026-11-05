@@ -2,6 +2,7 @@ import { axiosClient } from '@/lib/axiosClient';
 
 export interface ApplicantProfileResponse {
   profile: {
+    membershipExpiresAt?: string | null;
     id: string;
     fullName: string;
     email: string;

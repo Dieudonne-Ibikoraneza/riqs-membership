@@ -40,9 +40,17 @@ export function MentorReview({ mentee }: MentorReviewProps) {
       recommend,
       mentorNotes: notes.trim() || undefined,
     }),
-    onSuccess: (_, recommend) => {
+    onSuccess: (result, recommend) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.mentorship.mentees() });
-      toast.success(recommend ? "Applicant recommended for reviewer assessment." : "Corrections requested. The graduate can now replace files and resubmit.");
+      if (recommend) {
+        toast.success("Applicant recommended for reviewer assessment.");
+      } else if (result.notificationSent === false) {
+        toast.warning("Corrections requested. The graduate can see your notes in the portal, but the email could not be sent.");
+      } else if (result.notificationSent) {
+        toast.success("Corrections requested and email sent to the graduate.");
+      } else {
+        toast.success("Corrections requested. The graduate can now replace files and resubmit.");
+      }
       setOpen(false);
       setNotes("");
     },

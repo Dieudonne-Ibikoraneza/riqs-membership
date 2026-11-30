@@ -2,16 +2,13 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUpCircle,
   Award,
   Calendar,
-  Check,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -28,21 +25,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { MentorReview } from "@/components/mentorship/MentorReview";
 import DocumentViewer from "@/components/ui/document-viewer";
 import { queryKeys } from "@/services/queryKeys";
 import { applicantServices } from "@/services/applicant.services";
-import { logbookServices } from "@/services/logbook.services";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -59,12 +45,8 @@ function formatMonthYear(val?: string) {
 
 export default function MenteeDetail({ params }: PageProps) {
   const { id } = React.use(params);
-  const queryClient = useQueryClient();
 
   const [activeDoc, setActiveDoc] = useState(0);
-  const [isRecommendOpen, setIsRecommendOpen] = useState(false);
-  const [recommend, setRecommend] = useState(false);
-  const [mentorNotes, setMentorNotes] = useState("");
 
   const { data: menteesData, isLoading, error } = useQuery({
     queryKey: queryKeys.mentorship.mentees(),
@@ -84,24 +66,6 @@ export default function MenteeDetail({ params }: PageProps) {
       .replace(/\b\w/g, (c) => c.toUpperCase())
       .trim();
   };
-
-  const recommendMutation = useMutation({
-    mutationFn: async () => {
-      return logbookServices.submitMentorRecommendation({
-        applicationId: mentee.applicationId,
-        recommend: recommend === true,
-        mentorNotes: mentorNotes.trim() || undefined,
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.mentorship.mentees() });
-      toast.success(recommend ? "Applicant recommended for reviewer assessment." : "Recommendation declined; the request remains with you.");
-      setIsRecommendOpen(false);
-      setRecommend(false);
-      setMentorNotes("");
-    },
-    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to submit recommendation"),
-  });
 
   if (isLoading) {
     return (
@@ -160,7 +124,6 @@ export default function MenteeDetail({ params }: PageProps) {
     );
   }
 
-  const canRecommend = mentee.entriesCount >= 2 && mentee.upgradeRequested && !mentee.mentorRecommended;
   const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
   const token = typeof window !== "undefined" ? localStorage.getItem("riqs.auth.token") : "";
 
@@ -221,53 +184,9 @@ export default function MenteeDetail({ params }: PageProps) {
           </Badge>
         </div>
         <div className="flex items-center gap-2">
-          {canRecommend ? (
-            <Button
-              size="sm"
-              className="bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm border-none font-semibold"
-              onClick={() => setIsRecommendOpen(true)}
-            >
-              <ArrowUpCircle className="mr-2 h-4 w-4" /> Review Recommendation
-            </Button>
-          ) : mentee.mentorRecommended || mentee.mentorRecommendationUrl ? (
-            <Badge variant="outline" className="bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400 border-blue-200 dark:border-blue-900/50">
-              <Check className="h-3 w-3 mr-1" /> Recommended for Review
-            </Badge>
-          ) : null}
+          <MentorReview mentee={mentee} />
         </div>
       </div>
-
-      {/* Recommend Dialog */}
-      <Dialog open={isRecommendOpen} onOpenChange={setIsRecommendOpen}>
-        <DialogContent className="sm:max-w-[450px]">
-          <DialogHeader>
-            <DialogTitle>Mentor Recommendation</DialogTitle>
-            <DialogDescription>
-              Review the applicant&apos;s details, then confirm whether you recommend {mentee.name} for the requested upgrade.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4 space-y-4">
-            <label className="flex items-center gap-3 rounded border p-4 cursor-pointer">
-              <Checkbox checked={recommend} onCheckedChange={(checked) => setRecommend(checked === true)} />
-              <span className="text-sm font-semibold">Do you recommend this applicant?</span>
-            </label>
-            <div className="space-y-2">
-              <Label htmlFor="mentor-notes">Notes <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <Textarea id="mentor-notes" value={mentorNotes} onChange={(e) => setMentorNotes(e.target.value)} placeholder="Add any relevant observations for the reviewers..." />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsRecommendOpen(false)}>Cancel</Button>
-            <Button
-              className="bg-gold text-[#1a1a1a] hover:bg-gold/90"
-              onClick={() => recommendMutation.mutate()}
-              disabled={recommendMutation.isPending}
-            >
-              {recommendMutation.isPending ? "Submitting..." : "Recommend Applicant"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start mt-2">
         <div className="lg:col-span-1 space-y-6">

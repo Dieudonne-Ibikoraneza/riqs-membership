@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -100,9 +100,9 @@ export default function Mentorship() {
         }
       });
     },
-    onSuccess: (_, variables) => {
+    onSuccess: async (_, variables) => {
       toast.success(`Year ${variables.year} CPD Activities uploaded successfully!`);
-      queryClient.invalidateQueries({ queryKey: ["mentorshipProgress"] });
+      await queryClient.invalidateQueries({ queryKey: ["mentorshipProgress"] });
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.error || "Failed to upload CPD activities.");
@@ -121,9 +121,9 @@ export default function Mentorship() {
         apcReadiness
       });
     },
-    onSuccess: () => {
-      toast.success("Mentorship Upgrade successfully requested! Waiting for Mentor recommendation.");
-      queryClient.invalidateQueries({ queryKey: ["mentorshipProgress"] });
+    onSuccess: async () => {
+      toast.success("Upgrade request sent to your mentor.");
+      await queryClient.invalidateQueries({ queryKey: ["mentorshipProgress"] });
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.error || "Failed to submit upgrade request. Please try again.");
@@ -132,17 +132,18 @@ export default function Mentorship() {
 
   // 6. Mutation: Submit Logbook Entry
   const submitLogbookMutation = useMutation({
-    mutationFn: async ({ file, period, appId }: { file: File, period: string, appId: string }) => {
+    mutationFn: async ({ file, period, appId, entryId }: { file: File, period: string, appId: string, entryId?: string }) => {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("period", period);
       formData.append("applicationId", appId);
+      if (entryId) formData.append("entryId", entryId);
       return logbookServices.submitLogbookEntry(formData);
     },
-    onSuccess: () => {
-      toast.success("Logbook submitted successfully!");
+    onSuccess: async (_, { entryId }) => {
+      toast.success(entryId ? "Logbook replaced." : "Logbook submitted successfully!");
       setSelectedLogbookFile(null);
-      queryClient.invalidateQueries({ queryKey: ["mentorshipProgress"] });
+      await queryClient.invalidateQueries({ queryKey: ["mentorshipProgress"] });
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.error || "Failed to submit logbook.");
@@ -151,9 +152,8 @@ export default function Mentorship() {
 
   const handleReportFileChange = (e: React.ChangeEvent<HTMLInputElement>, year: "1" | "2") => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    uploadReportMutation.mutate({ file, year });
     e.target.value = "";
+    if (file && canEditDocuments && !documentsBusy) uploadReportMutation.mutate({ file, year });
   };
 
   const handleDownload = async (fileId: string, fileName: string) => {
@@ -205,6 +205,14 @@ export default function Mentorship() {
   const hasAssignedMentor = Boolean(assignment?.mentorRegistrationNumber);
   const upgradeEligible = logbookComplete && hasAssignedMentor;
   const upgradeRequested = assignment?.upgradeRequested;
+  const correctionsRequested = assignment?.status === "Correction_Required";
+  const correctionNotes = correctionsRequested ? assignment.adminNotes || assignment.mentorNotes : null;
+  const correctionPath = correctionsRequested && (assignment.apcReadiness === "Ready" || assignment.apcReadiness === "Not_Ready")
+    ? assignment.apcReadiness as "Ready" | "Not_Ready"
+    : null;
+  const canEditDocuments = !isRenewalLocked && (!upgradeRequested || correctionsRequested);
+  const documentsBusy = uploadReportMutation.isPending || submitLogbookMutation.isPending || requestUpgradeMutation.isPending;
+  const activeReportYear = activeReportTab === "year1" ? "1" : "2";
 
   const hasActiveApc = apcData?.assessments?.some(
     (a: any) => a.status === "Requested" || a.status === "Scheduled"
@@ -314,6 +322,14 @@ export default function Mentorship() {
             </CardContent>
           </Card>
 
+          {correctionsRequested && (
+            <div role="status" className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/20 p-4 text-sm text-amber-900 dark:text-amber-200">
+              <p className="font-semibold">Corrections requested</p>
+              {correctionNotes && <p className="mt-1 whitespace-pre-wrap break-words">{correctionNotes}</p>}
+              <p className="mt-2">Replace the files that need changing, then resubmit your upgrade request.</p>
+            </div>
+          )}
+
           {/* Logbooks Grid */}
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-navy dark:text-zinc-150 font-sans flex items-center gap-2">
@@ -322,7 +338,7 @@ export default function Mentorship() {
             
             <div className="flex flex-col gap-4 w-full">
               {/* Existing Submissions */}
-              {mentorshipProgress?.entries?.map((entry: any, index: number) => {
+              {mentorshipProgress?.entries?.map((entry: LogbookEntry, index: number) => {
                 const token = typeof window !== 'undefined' ? localStorage.getItem('riqs.auth.token') : '';
                 const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
                 
@@ -347,11 +363,39 @@ export default function Mentorship() {
                             <span className="truncate">{entry.period}</span>
                           </p>
                           <p className="text-xs text-green-600 dark:text-green-400 truncate">
-                            Successfully uploaded on {new Date(entry.createdAt).toLocaleDateString()}
+                            First submitted on {new Date(entry.createdAt).toLocaleDateString()}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
+                        {canEditDocuments && (
+                          <>
+                            <input
+                              id={`replace-logbook-${entry.id}`}
+                              type="file"
+                              accept=".pdf"
+                              hidden
+                              disabled={documentsBusy}
+                              onChange={(event) => {
+                                const file = event.currentTarget.files?.[0];
+                                event.currentTarget.value = "";
+                                const appId = profileData?.application?.id;
+                                if (file && appId && !documentsBusy) {
+                                  submitLogbookMutation.mutate({ file, period: entry.period, appId, entryId: entry.id });
+                                }
+                              }}
+                            />
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={documentsBusy}
+                              aria-label={`Replace ${entry.period} logbook`}
+                              onClick={() => document.getElementById(`replace-logbook-${entry.id}`)?.click()}
+                            >
+                              {submitLogbookMutation.isPending && submitLogbookMutation.variables?.entryId === entry.id ? "Replacing…" : "Replace file"}
+                            </Button>
+                          </>
+                        )}
                         <Button variant="ghost" size="sm" onClick={() => setCollapsedDocs(prev => ({ ...prev, [entry.id]: !isCollapsed }))} className="text-muted-foreground hover:bg-zinc-100 dark:hover:bg-zinc-900 hidden sm:flex">
                           {isCollapsed ? <><ChevronDown className="h-4 w-4 mr-1" /> Expand</> : <><ChevronUp className="h-4 w-4 mr-1" /> Collapse</>}
                         </Button>
@@ -374,7 +418,7 @@ export default function Mentorship() {
                                      <PDFViewer 
                                         src={fileUrl} 
                                         thumbnailMode={false} 
-                                        fileName={`${entry.period} • Submitted on ${new Date(entry.createdAt).toLocaleDateString()}`}
+                                        fileName={`${entry.period} logbook`}
                                      />
                                  )
                              ) : (
@@ -392,7 +436,7 @@ export default function Mentorship() {
               )})}
 
               {/* Dynamic Uploader Card */}
-              {!upgradeRequested && (mentorshipProgress?.entriesCount || 0) < 2 && (
+              {(!upgradeRequested || correctionsRequested) && (mentorshipProgress?.entriesCount || 0) < 2 && (
                 <div 
                   className={cn(
                     "relative group rounded-xl border-2 border-dashed transition-all w-full flex flex-col justify-center items-center py-12 px-6 cursor-pointer overflow-hidden",
@@ -402,7 +446,7 @@ export default function Mentorship() {
                   onDragOver={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (!isRenewalLocked && !submitLogbookMutation.isPending) {
+                    if (canEditDocuments && !documentsBusy) {
                       setIsDragging(true);
                     }
                   }}
@@ -415,7 +459,7 @@ export default function Mentorship() {
                     e.preventDefault();
                     e.stopPropagation();
                     setIsDragging(false);
-                    if (isRenewalLocked || submitLogbookMutation.isPending) return;
+                    if (!canEditDocuments || documentsBusy) return;
                     
                     const file = e.dataTransfer.files?.[0];
                     if (!file) return;
@@ -449,7 +493,7 @@ export default function Mentorship() {
                         appId: profileData!.application!.id
                       });
                     }}
-                    disabled={isRenewalLocked || submitLogbookMutation.isPending}
+                    disabled={!canEditDocuments || documentsBusy}
                   />
 
                   {!selectedLogbookFile ? (
@@ -590,7 +634,7 @@ export default function Mentorship() {
                   >
                     Year 1 CPD Activities
                   </button>
-                  {hasYear1Report && (
+                  {(hasYear1Report || hasYear2Report) && (
                     <button 
                       onClick={() => setActiveReportTab('year2')}
                       className={cn("text-xs font-bold uppercase tracking-wider pb-3 -mb-[13px] border-b-2 transition-all cursor-pointer", activeReportTab === 'year2' ? "border-gold text-gold" : "border-transparent text-muted-foreground hover:text-navy dark:hover:text-zinc-200")}
@@ -604,6 +648,20 @@ export default function Mentorship() {
                   {(activeReportTab === 'year1' ? hasYear1Report : hasYear2Report) ? <><CheckCircle2 className="h-4 w-4" /> Uploaded</> : <><Clock className="h-4 w-4" /> Pending</>}
                 </span>
               </div>
+              {canEditDocuments && (activeReportYear === "1" ? hasYear1Report : hasYear2Report) && (
+                <div className="mb-3 flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={documentsBusy}
+                    onClick={() => document.getElementById(`report-upload-input-${activeReportYear}`)?.click()}
+                  >
+                    {reportUploadProgress.year === activeReportYear
+                      ? `Replacing… ${reportUploadProgress.progress}%`
+                      : `Replace Year ${activeReportYear} CPD file`}
+                  </Button>
+                </div>
+              )}
               
               <div className="flex-1 flex flex-col justify-center min-h-[300px]">
                 {(() => {
@@ -644,19 +702,21 @@ export default function Mentorship() {
                             </div>
                           </div>
                         ) : (
-                          <div 
-                            className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:border-gold transition-all h-[500px]"
+                          <button
+                            type="button"
+                            disabled={!canEditDocuments || documentsBusy}
+                            className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:border-gold transition-all h-[500px] w-full disabled:cursor-not-allowed disabled:opacity-60"
                             onClick={() => {
                               if ((mentorshipProgress?.entriesCount || 0) < 1) return toast.error("Upload Year 1 logbook before attaching Year 1 CPD Activities.");
                               document.getElementById("report-upload-input-1")?.click();
                             }}
                           >
-                            <div className="h-12 w-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
+                            <span className="h-12 w-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
                               <Upload className="h-6 w-6" />
-                            </div>
-                            <p className="text-sm font-bold text-navy dark:text-zinc-200">Upload Year 1 CPD Activities</p>
-                            <p className="text-xs text-muted-foreground mt-1">Click to browse or drag and drop</p>
-                          </div>
+                            </span>
+                            <span className="text-sm font-bold text-navy dark:text-zinc-200">Upload Year 1 CPD Activities</span>
+                            <span className="text-xs text-muted-foreground mt-1">Click to browse</span>
+                          </button>
                         )}
                       </div>
 
@@ -690,19 +750,21 @@ export default function Mentorship() {
                             </div>
                           </div>
                         ) : (
-                          <div 
-                            className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:border-gold transition-all h-[500px]"
+                          <button
+                            type="button"
+                            disabled={!canEditDocuments || documentsBusy}
+                            className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:border-gold transition-all h-[500px] w-full disabled:cursor-not-allowed disabled:opacity-60"
                             onClick={() => {
                               if (!logbookComplete) return toast.error("You must upload both logbooks before attaching Year 2 CPD Activities.");
                               document.getElementById("report-upload-input-2")?.click();
                             }}
                           >
-                            <div className="h-12 w-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
+                            <span className="h-12 w-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
                               <Upload className="h-6 w-6" />
-                            </div>
-                            <p className="text-sm font-bold text-navy dark:text-zinc-200">Upload Year 2 CPD Activities</p>
-                            <p className="text-xs text-muted-foreground mt-1">Click to browse or drag and drop</p>
-                          </div>
+                            </span>
+                            <span className="text-sm font-bold text-navy dark:text-zinc-200">Upload Year 2 CPD Activities</span>
+                            <span className="text-xs text-muted-foreground mt-1">Click to browse</span>
+                          </button>
                         )}
                       </div>
                     </>
@@ -726,7 +788,18 @@ export default function Mentorship() {
           )}
 
           {/* Two upgrade paths — only shown when eligible and not yet requested */}
-          {!isFullyUpgraded && upgradeEligible && (!upgradeRequested || assignment?.status === 'Approved' || assignment?.status === 'Correction_Required') && (
+          {!isFullyUpgraded && correctionPath && (
+            <div className="mt-6 space-y-2">
+              <Button
+                disabled={!upgradeEligible || !hasReport || !canEditDocuments || documentsBusy}
+                onClick={() => requestUpgradeMutation.mutate(correctionPath)}
+              >
+                {requestUpgradeMutation.isPending ? "Resubmitting…" : "Resubmit to Mentor"}
+              </Button>
+              {!hasReport && <p className="text-sm text-muted-foreground">Upload CPD activities for both years before resubmitting.</p>}
+            </div>
+          )}
+          {!isFullyUpgraded && !correctionPath && upgradeEligible && (!upgradeRequested || assignment?.status === 'Approved' || correctionsRequested) && (
             <div className="space-y-4 mt-6 pt-6 border-t border-zinc-100 dark:border-zinc-800">
               <div>
                 <h3 className="text-lg font-bold text-navy dark:text-zinc-100">Ready to Upgrade?</h3>
@@ -752,7 +825,7 @@ export default function Mentorship() {
                     <Button
                       variant="outline"
                       className="w-full gap-2 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 font-semibold group-hover:border-zinc-300 transition-colors"
-                      disabled={!hasReport || isRenewalLocked || requestUpgradeMutation.isPending}
+                      disabled={!hasReport || isRenewalLocked || documentsBusy}
                       onClick={() => {
                         if (!hasReport) return toast.error("Please upload CPD activities for both Year 1 and Year 2 first.");
                         requestUpgradeMutation.mutate("Not_Ready");
@@ -783,7 +856,7 @@ export default function Mentorship() {
                   <div className="p-6 pt-0 relative">
                     <Button
                       className="w-full gap-2 bg-gradient-to-r from-gold to-yellow-600 text-[#1a1a1a] hover:from-yellow-500 hover:to-gold font-bold shadow-md hover:shadow-lg transition-all border-none"
-                      disabled={!hasReport || isRenewalLocked || requestUpgradeMutation.isPending}
+                      disabled={!hasReport || isRenewalLocked || documentsBusy}
                       onClick={() => {
                         if (!hasReport) return toast.error("Please upload CPD activities for both Year 1 and Year 2 first.");
                         requestUpgradeMutation.mutate("Ready");
@@ -808,11 +881,11 @@ export default function Mentorship() {
           )}
 
           {/* Upgrade already in progress */}
-          {!isFullyUpgraded && upgradeRequested && assignment?.status !== 'Approved' && (
+          {!isFullyUpgraded && upgradeRequested && !correctionsRequested && assignment?.status !== 'Approved' && (
             <div className="flex items-center gap-3 mt-4 p-4 rounded-lg border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/50 dark:bg-emerald-950/20 text-sm">
               <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
               <div className="text-emerald-800 dark:text-emerald-300 font-sans">
-                <strong>{assignment?.status === 'Correction_Required' ? 'Corrections requested.' : 'Upgrade request submitted!'}</strong> Your mentorship upgrade is {assignment?.status === 'Correction_Required' ? 'ready to be resubmitted after you address the review notes.' : `pending ${assignment?.status === 'Pending_Mentor' ? 'Mentor final recommendation' : assignment?.status === 'Pending_Reviewer_Board' ? 'Reviewer Board review' : 'Admin board review'}.`} Check the APC Assessment History section below for status updates once approved.
+                <strong>Upgrade request submitted!</strong> Your mentorship upgrade is pending {assignment?.status === 'Pending_Mentor' ? 'mentor recommendation' : assignment?.status === 'Pending_Reviewer_Board' ? 'reviewer board review' : 'admin board review'}. Check the APC Assessment History section below for status updates once approved.
               </div>
             </div>
           )}

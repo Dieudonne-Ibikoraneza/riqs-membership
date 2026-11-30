@@ -1,61 +1,27 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Users,
   FileText,
   AlertCircle,
-  Check,
   Mail,
   Phone,
   GraduationCap,
-  ArrowUpCircle,
   ArrowRight,
   Lock,
 } from "lucide-react";
-import { toast } from "sonner";
 import { motion } from "framer-motion";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@/services/queryKeys";
 import { applicantServices } from "@/services/applicant.services";
-import { logbookServices } from "@/services/logbook.services";
+import { MentorReview } from "@/components/mentorship/MentorReview";
 import { useAuth } from "@/lib/auth";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 
 function MenteeCard({ mentee }: { mentee: any }) {
-  const [isRecommendOpen, setIsRecommendOpen] = useState(false);
-  const [recommend, setRecommend] = useState(false);
-  const [mentorNotes, setMentorNotes] = useState("");
-  const queryClient = useQueryClient();
-
-  const recommendMutation = useMutation({
-    mutationFn: async () => {
-      return logbookServices.submitMentorRecommendation({
-        applicationId: mentee.applicationId,
-        recommend: recommend === true,
-        mentorNotes: mentorNotes.trim() || undefined
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.mentorship.mentees() });
-      toast.success(recommend ? "Applicant recommended for reviewer assessment." : "Recommendation declined; the request remains with you.");
-      setIsRecommendOpen(false);
-      setRecommend(false);
-      setMentorNotes("");
-    },
-    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to submit recommendation")
-  });
-
-  const canRecommend = mentee.entriesCount >= 2 && mentee.upgradeRequested && !mentee.mentorRecommended;
-
   return (
     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50/50 dark:bg-zinc-900/50 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
       <div className="space-y-2">
@@ -82,51 +48,13 @@ function MenteeCard({ mentee }: { mentee: any }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 mt-3 md:mt-0 md:justify-end">
-        {canRecommend ? (
-          <Button className="bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm border-none font-semibold text-xs md:text-sm gap-1.5" onClick={() => setIsRecommendOpen(true)}>
-            <ArrowUpCircle className="h-4 w-4 mr-1.5" />
-            Review Recommendation
-          </Button>
-        ) : mentee.mentorRecommended || mentee.mentorRecommendationUrl ? (
-          <Badge variant="outline" className="bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/30 dark:text-blue-400 dark:hover:bg-blue-900/60 border-blue-200 dark:border-blue-900/50 transition-colors">
-            <Check className="h-3 w-3 mr-1" /> Recommended for Review
-          </Badge>
-        ) : null}
+        <MentorReview mentee={mentee} />
 
         <Link href={`/dashboard/mentees/${mentee.id}`}>
           <Button variant="outline" size="sm" className="font-semibold text-xs md:text-sm h-8 gap-1.5">
             <FileText className="h-4 w-4" /> View Full Details <ArrowRight className="h-3.5 w-3.5" />
           </Button>
         </Link>
-
-        <Dialog open={isRecommendOpen} onOpenChange={setIsRecommendOpen}>
-          <DialogContent className="sm:max-w-[450px]">
-            <DialogHeader>
-              <DialogTitle>Mentor Recommendation</DialogTitle>
-              <DialogDescription>Review the applicant’s details, then confirm whether you recommend {mentee.name} for the requested upgrade.</DialogDescription>
-            </DialogHeader>
-            <div className="py-4 space-y-4">
-              <label className="flex items-center gap-3 rounded border p-4 cursor-pointer">
-                <Checkbox checked={recommend} onCheckedChange={(checked) => setRecommend(checked === true)} />
-                <span className="text-sm font-semibold">Do you recommend this applicant?</span>
-              </label>
-              <div className="space-y-2">
-                <Label htmlFor="mentor-notes">Notes <span className="font-normal text-muted-foreground">(optional)</span></Label>
-                <Textarea id="mentor-notes" value={mentorNotes} onChange={(event) => setMentorNotes(event.target.value)} placeholder="Add any relevant observations for the reviewers..." />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsRecommendOpen(false)}>Cancel</Button>
-              <Button 
-                className="bg-gold text-[#1a1a1a] hover:bg-gold/90" 
-                onClick={() => recommendMutation.mutate()} 
-                disabled={recommendMutation.isPending}
-              >
-                {recommendMutation.isPending ? "Submitting..." : "Recommend Applicant"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
       </div>
     </div>
   );

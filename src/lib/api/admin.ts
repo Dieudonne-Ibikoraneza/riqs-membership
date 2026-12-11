@@ -226,6 +226,8 @@ export interface AdminPaymentTransaction {
   paymentMethod: string | null;
   transactionReference: string;
   providerTransactionId?: string | null;
+  requiresPaymentReview?: boolean;
+  gatewayAttempts?: { providerReference: string; amount: number | string; currency: string; status: string; confirmedAt?: string | null; createdAt: string }[];
   status: string;
   createdAt: string;
   /** Latest payment activity; invoice creation date remains available separately. */

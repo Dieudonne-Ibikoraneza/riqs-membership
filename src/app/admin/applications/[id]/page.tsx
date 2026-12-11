@@ -287,6 +287,7 @@ export default function Review({ params }: PageProps) {
           status: res.application.status.replace("_", " "),
           assignedReviewerId: res.application.assignedReviewerId,
           submittedAt: res.application.submittedAt ? new Date(res.application.submittedAt).toISOString().split('T')[0] : "Unknown",
+          processingFeeRequired: res.application.processing_fee_required,
           processingFeeCleared: res.application.processing_fee_cleared,
           processingFeeTxId: res.application.processing_fee_tx_id,
           processingFeeStatus: res.application.processing_fee_status,
@@ -339,14 +340,9 @@ export default function Review({ params }: PageProps) {
   const verifyPaymentMutation = useMutation({
     mutationFn: ({ txId, action, rejectionReason }: { txId: string; action: "Paid" | "Failed" | "Refunded", rejectionReason?: string }) =>
       verifyPayment(txId, action, rejectionReason),
-    onSuccess: (_, variables) => {
+    onSuccess: () => {
       toast.success("Payment status updated successfully");
-      // Update local state directly (data is not in useQuery cache)
-      setApp((prev: any) => ({
-        ...prev,
-        processingFeeCleared: variables.action === "Paid",
-        processingFeeStatus: variables.action,
-      }));
+      setRefreshKey((key) => key + 1);
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.error || "Failed to update payment status");
@@ -434,6 +430,7 @@ export default function Review({ params }: PageProps) {
     );
   }
 
+  const processingFeeUncleared = app.processingFeeRequired && !app.processingFeeCleared;
   const approverReturnCount = (app.statusHistory || []).filter(
     (history: any) => history.oldStatus === "Pending_Approval" && history.newStatus === "Under_Review"
   ).length;
@@ -609,19 +606,19 @@ export default function Review({ params }: PageProps) {
               <TooltipProvider delayDuration={0}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className={Boolean(app.processingFeeTxId) && !app.processingFeeCleared ? "cursor-not-allowed inline-block" : ""}>
+                    <span className={processingFeeUncleared ? "cursor-not-allowed inline-block" : ""}>
                       <Button
                         className="bg-navy hover:bg-navy/90 text-white border-none"
                         onClick={() => setDialog("forward_to_reviewers")}
-                        disabled={isSubmitting || (Boolean(app.processingFeeTxId) && !app.processingFeeCleared)}
-                        style={Boolean(app.processingFeeTxId) && !app.processingFeeCleared ? { pointerEvents: "none" } : undefined}
+                        disabled={isSubmitting || processingFeeUncleared}
+                        style={processingFeeUncleared ? { pointerEvents: "none" } : undefined}
                       >
                         <Check className="mr-2 h-4 w-4" />
                         Forward to Reviewers
                       </Button>
                     </span>
                   </TooltipTrigger>
-                  {Boolean(app.processingFeeTxId) && !app.processingFeeCleared && (
+                  {processingFeeUncleared && (
                     <TooltipContent className="z-[70] flex items-center gap-2 bg-amber-500 text-white border-none shadow-md">
                       <Info className="h-4 w-4" />
                       <p className="font-medium">Please clear the processing fee payment before forwarding to reviewers.</p>
@@ -658,22 +655,22 @@ export default function Review({ params }: PageProps) {
               <TooltipProvider delayDuration={0}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className={(app.applicationReviews?.length || 0) < 3 ? "cursor-not-allowed inline-block" : ""}>
+                    <span className={processingFeeUncleared || currentRoundReviews.length < 3 ? "cursor-not-allowed inline-block" : ""}>
                       <Button
                         className="bg-navy hover:bg-navy/90 text-white border-none"
                         onClick={() => setDialog("forward")}
-                        disabled={isSubmitting || currentRoundReviews.length < 3}
-                        style={currentRoundReviews.length < 3 ? { pointerEvents: "none" } : undefined}
+                        disabled={isSubmitting || processingFeeUncleared || currentRoundReviews.length < 3}
+                        style={processingFeeUncleared || currentRoundReviews.length < 3 ? { pointerEvents: "none" } : undefined}
                       >
                         <Check className="mr-2 h-4 w-4" />
                         Forward to Approver
                       </Button>
                     </span>
                   </TooltipTrigger>
-                  {currentRoundReviews.length < 3 && (
+                  {(processingFeeUncleared || currentRoundReviews.length < 3) && (
                     <TooltipContent className="z-[70] flex items-center gap-2 bg-amber-500 text-white border-none shadow-md">
                       <Info className="h-4 w-4" />
-                      <p className="font-medium">Min of 3 reviews are required!</p>
+                      <p className="font-medium">{processingFeeUncleared ? "The processing fee must be cleared before forwarding." : "At least 3 reviews are required."}</p>
                     </TooltipContent>
                   )}
                 </Tooltip>
@@ -687,6 +684,8 @@ export default function Review({ params }: PageProps) {
                 variant="outline"
                 className="border-orange-300 text-orange-700 hover:bg-orange-50 dark:border-orange-900/50 dark:text-orange-400 dark:hover:bg-orange-950/20"
                 onClick={() => { setSelectedCorrectionDocuments([]); setDialog("correction"); }}
+                disabled={processingFeeUncleared}
+                title={processingFeeUncleared ? "The processing fee must be cleared before returning to reviewers." : undefined}
               >
                 <AlertTriangle className="mr-2 h-4 w-4" />
                 Return for Correction
@@ -702,6 +701,8 @@ export default function Review({ params }: PageProps) {
               <Button
                 className="bg-emerald-600 hover:bg-emerald-700 text-white border-none shadow-emerald"
                 onClick={() => setDialog("approve")}
+                disabled={processingFeeUncleared}
+                title={processingFeeUncleared ? "The processing fee must be cleared before approval." : undefined}
               >
                 <Check className="mr-2 h-4 w-4" />
                 Approve

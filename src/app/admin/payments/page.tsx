@@ -212,7 +212,7 @@ export default function AdminPaymentsPage() {
           </Button>
           <div className="flex items-center gap-2">
             {getStatusBadge(selectedTx.status)}
-            {selectedTx.status === "Pending_Verification" && !selectedTx.providerTransactionId && (
+            {selectedTx.status === "Pending_Verification" && !selectedTx.providerTransactionId && !selectedTx.requiresPaymentReview && (
               <>
                 <Button size="sm" variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-950/20" onClick={() => { setVerifyAction("Failed"); setIsDialogOpen(true); }}>
                   <XCircle className="mr-1.5 h-3.5 w-3.5" /> Fail
@@ -222,7 +222,7 @@ export default function AdminPaymentsPage() {
                 </Button>
               </>
             )}
-            {selectedTx.status === "Pending_Verification" && selectedTx.providerTransactionId && awaitingCpdReview && (
+            {selectedTx.status === "Pending_Verification" && selectedTx.providerTransactionId && awaitingCpdReview && !selectedTx.requiresPaymentReview && (
               <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald" onClick={() => { setVerifyAction("Paid"); setIsDialogOpen(true); }}>
                 <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Confirm CPD & Complete Renewal
               </Button>
@@ -233,7 +233,18 @@ export default function AdminPaymentsPage() {
           </div>
         </div>
 
-        {awaitingCpdReview && (
+        {selectedTx.requiresPaymentReview && (
+          <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            A provider payment needs reconciliation. Compare the payment attempts and receipts before collecting again or resolving this invoice.
+          </p>
+        )}
+        {selectedTx.requiresPaymentReview && selectedTx.gatewayAttempts?.map(attempt => (
+          <div key={attempt.providerReference} className="flex flex-wrap justify-between gap-2 rounded-md border p-3 text-sm">
+            <span>{attempt.providerReference}</span>
+            <span>{formatAmount(Number(attempt.amount), attempt.currency)} · {attempt.status.replace(/_/g, " ")}</span>
+          </div>
+        ))}
+        {awaitingCpdReview && !selectedTx.requiresPaymentReview && (
           <div className="flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
             <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
             <span>
@@ -579,6 +590,7 @@ function Avatar({ name, url }: { name: string; url?: string }) {
                       <td className="px-5 py-4 text-sm">
                         <div className="flex flex-col items-start gap-1">
                           <span>{tx.categoryActivationAssessmentId ? "New Category Annual Fee" : formatTxType(tx.txType)}</span>
+                          {tx.requiresPaymentReview && <Badge variant="outline">Payment reconciliation required</Badge>}
                           {tx.txType === "Annual_Renewal" && Boolean(tx.clearedAt) && tx.status === "Pending_Verification" && (
                             <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-400">
                               CPD review needed

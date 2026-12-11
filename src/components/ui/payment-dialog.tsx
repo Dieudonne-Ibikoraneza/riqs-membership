@@ -60,7 +60,7 @@ export interface PaymentDialogProps {
   /** Required only when allowManual is true — the manual proof-upload path attaches it to the document. */
   applicationId?: string;
   /** Starts the payment; must resolve to the transaction id to poll. */
-  initiate: (mobilephone: string) => Promise<{ transactionId: string; message?: string }>;
+  initiate: (mobilephone: string) => Promise<{ transactionId: string; status?: string; message?: string }>;
   /** Polls a previously-initiated payment for its current status. */
   checkStatus: (transactionId: string) => Promise<{ status: string; rejectionReason?: string | null; awaitingReview?: boolean }>;
   /** Called once the payment is confirmed Paid. */
@@ -115,11 +115,17 @@ export function PaymentDialog({
   const [timedOut, setTimedOut] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [submittedQuote, setSubmittedQuote] = useState<{ amount: number; currency: string } | null>(null);
 
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollDeadline = useRef<number>(0);
+  const pollGeneration = useRef(0);
+  const submitting = useRef(false);
+  const successTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stopPolling = () => {
+    pollGeneration.current += 1;
+    if (successTimer.current) clearTimeout(successTimer.current);
     if (pollTimer.current) {
       clearInterval(pollTimer.current);
       pollTimer.current = null;
@@ -150,6 +156,7 @@ export function PaymentDialog({
       setTimedOut(false);
       setProofFile(null);
       setUploadProgress(0);
+      setSubmittedQuote(null);
     } else {
       stopPolling();
     }
@@ -164,18 +171,22 @@ export function PaymentDialog({
     setTimedOut(false);
     pollDeadline.current = Date.now() + ACTIVE_POLL_TIMEOUT_MS;
     stopPolling();
-
+    const generation = pollGeneration.current;
+    let polling = false;
     pollTimer.current = setInterval(async () => {
+      if (polling || generation !== pollGeneration.current) return;
+      polling = true;
       try {
         const res = await checkStatus(txId);
+        if (generation !== pollGeneration.current) return;
         if (res.status === "Paid") {
           stopPolling();
           setStage("success");
-          setTimeout(() => onSuccess(), 1400);
+          successTimer.current = setTimeout(() => onSuccess(), 1400);
         } else if (res.awaitingReview) {
           stopPolling();
           setStage("awaiting_review");
-          if (onAwaitingReview) setTimeout(() => onAwaitingReview(), 1400);
+          if (onAwaitingReview) successTimer.current = setTimeout(() => onAwaitingReview(), 1400);
         } else if (res.status === "Failed") {
           stopPolling();
           setError(res.rejectionReason || "The payment was not completed.");
@@ -185,27 +196,42 @@ export function PaymentDialog({
           setTimedOut(true);
         }
       } catch {
+        if (generation !== pollGeneration.current) return;
         // Transient network hiccup — keep polling until the deadline.
         if (Date.now() > pollDeadline.current) {
           stopPolling();
           setTimedOut(true);
         }
+      } finally {
+        polling = false;
       }
     }, POLL_INTERVAL_MS);
   };
 
   const handlePay = async () => {
+    if (submitting.current) return;
     const normalized = normalizePhone(phone);
     if (!/^2507[2389]\d{7}$/.test(normalized)) {
       setError("Enter a valid MTN Mobile Money (078/079) or Airtel Money (072/073) number.");
       return;
     }
     setError(null);
+    submitting.current = true;
+    setSubmittedQuote({ amount, currency });
+    const requestGeneration = pollGeneration.current;
     setIsSubmitting(true);
     try {
       const res = await initiate(normalized);
-      beginPolling(res.transactionId);
+      if (requestGeneration !== pollGeneration.current) return;
+      if (res.status === "Paid") {
+        stopPolling();
+        setStage("success");
+        successTimer.current = setTimeout(() => onSuccess(), 1400);
+      } else {
+        beginPolling(res.transactionId);
+      }
     } catch (err) {
+      if (requestGeneration !== pollGeneration.current) return;
       const response = (err as { response?: { status?: number; data?: { error?: string; transactionId?: string } } })?.response;
       if (response?.status === 409 && response.data?.transactionId) {
         // Already in progress (e.g. dialog was closed and reopened) — resume polling it.
@@ -214,6 +240,7 @@ export function PaymentDialog({
         setError(response?.data?.error || "Failed to start the payment. Please try again.");
       }
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   };
@@ -276,7 +303,9 @@ export function PaymentDialog({
         <div className="rounded-lg border border-gold/30 bg-gold/10 p-4 text-center">
           <p className="text-xs text-muted-foreground">Amount due</p>
           <p className="text-2xl font-bold text-navy">
-            {currency} {Number(amount).toLocaleString()}
+            {submittedQuote && (isSubmitting || ["pending", "success", "awaiting_review", "failed"].includes(stage))
+              ? `${submittedQuote.currency} ${Number(submittedQuote.amount).toLocaleString()}`
+              : `${currency} ${Number(amount).toLocaleString()}`}
           </p>
         </div>
 

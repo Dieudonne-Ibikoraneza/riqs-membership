@@ -12,6 +12,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/services/queryKeys";
 import { applicantServices } from "@/services/applicant.services";
 import { cn } from "@/lib/utils";
+import { outstandingPayments } from "@/lib/payment-selection";
 import { PaymentDialog } from "@/components/ui/payment-dialog";
 
 const feeLabel = (type: string) => type === "Stamp_Fee" ? "APC + Stamp Fee" : type.replace(/_/g, " ");
@@ -107,24 +108,10 @@ export default function Payments() {
     : `USD ${Number(feeNumber).toLocaleString()}`;
   const renewalDesc = isFirm ? "Company Annual Subscription" : "Annual Renewal";
 
-  const transactions = paymentsData?.transactions || [];
-  // Each retry of the *same* fee obligation reuses the same row — submitPayment (manual
-  // receipt) and the gateway-payment path both look up the existing Unpaid/Failed row for
-  // this memberId+applicationId+txType and update it in place rather than creating a new
-  // one. So there is never a stale Failed/Unpaid row sitting next to a Paid row for the
-  // same obligation — every distinct row here is a genuinely distinct, currently-live fee.
-  //
-  // Previously this matched Paid vs. Unpaid rows by txType+amount+currency to guard against
-  // that (nonexistent) stale-duplicate case, but that heuristic backfires badly: two
-  // genuinely different fees for the same member routinely share both a txType and an
-  // amount (e.g. an Associate-class upgrade's First_Year_Fee can be the same RWF 50,000 as
-  // an earlier, already-paid First_Year_Fee from the original registration). That coincidence
-  // made the new unpaid fee look "already covered" and the page wrongly reported "All Fees Up
-  // to Date" while the ledger below still listed it as Unpaid. transactions is already
-  // newest-first (see getPaymentHistory), so just take the most recent open row.
-  const unpaidTx = transactions.find((tx: any) => tx.upgradeAssessmentId && ["Unpaid", "Failed"].includes(tx.status))
-    || transactions.find((tx: any) => tx.status === "Failed")
-    || transactions.find((tx: any) => tx.status === "Unpaid");
+  const transactions: any[] = paymentsData?.transactions || [];
+  const openPayments = outstandingPayments(transactions, data?.application);
+  const unpaidTx = openPayments.find((tx: any) => tx.upgradeAssessmentId)
+    || openPayments[0];
 
   const totalPaid = transactions
     .filter((tx: any) => tx.status === "Paid")
@@ -143,7 +130,9 @@ export default function Payments() {
   const appPaymentDocCode = paymentDoc?.k || undefined;
 
   // --- Successive Payment Logic ---
-  const hasProcessingFeeTx = transactions.some((tx: any) => tx.txType === "Processing_Fee");
+  const hasProcessingFeeTx = transactions.some((tx: any) => tx.txType === "Processing_Fee"
+    && tx.applicationId === data?.application?.id && Number(tx.amount) === Number(data?.application?.processing_fee)
+    && tx.currency === data?.application?.currency);
   const isAppApproved = data?.application?.status === "Approved" || data?.application?.status === "Active";
   const isAppPending = data?.application?.status && !isAppApproved && data?.application?.status !== "Draft" && data?.application?.status !== "Correction_Required";
   const isSubmittedProcessingFeeRetry = ["Pending", "Under_Review", "Pending_Approval"].includes(data?.application?.status);
@@ -180,16 +169,17 @@ export default function Payments() {
       displayDocName = `${feeLabel(unpaidTx.txType)} Receipt`;
       paymentCode = `${unpaidTx.txType}_receipt`;
     }
-  } else if (!hasProcessingFeeTx && !isAppApproved) {
+  } else if (!hasProcessingFeeTx && ["Draft", "Correction_Required"].includes(data?.application?.status)) {
     // Hasn't submitted application fee
-    const processingFee = data?.application?.category?.processingFee || (isRwandan ? 50000 : 100);
-    const currency = data?.application?.category?.currency || (isRwandan ? "RWF" : "USD");
+    const processingFee = Number(data?.application?.processing_fee || 0);
+    const currency = data?.application?.currency || (isRwandan ? "RWF" : "USD");
     displayDesc = appPaymentDocName || "Processing Fee";
     displayAmount = `${currency} ${Number(processingFee).toLocaleString()}`;
     defaultTxType = "Processing_Fee";
     defaultAmountNum = processingFee;
     displayDocName = appPaymentDocName || "Processing Fee Receipt";
     paymentCode = appPaymentDocCode || "Processing_Fee_receipt";
+    canUpload = processingFee > 0;
   } else if (!unpaidTx && hasProcessingFeeTx && isAppPending) {
     // App is under review, processing fee paid
     displayDesc = "Application under review";
@@ -214,8 +204,8 @@ export default function Payments() {
     }
   } else if (isAppApproved && !unpaidTx && pendingCount > 0) {
     // App is approved but some fees are pending verification
-    displayDesc = "Payment Under Review";
-    displayAmount = "Awaiting Admin";
+    displayDesc = pendingReviewCount ? "Payment Under Review" : "Payment Awaiting Confirmation";
+    displayAmount = pendingReviewCount ? "Awaiting Admin" : "Awaiting Payment Provider";
     canUpload = false;
   }
 
@@ -375,6 +365,11 @@ export default function Payments() {
         </p>
       </div>
 
+      {transactions.some((tx: any) => tx.requiresPaymentReview) && (
+        <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          A previous payment needs Secretariat reconciliation. Further collection for that invoice is paused while its provider confirmations and receipts are reviewed.
+        </p>
+      )}
       {pendingCount > 0 && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
@@ -475,7 +470,7 @@ export default function Payments() {
                   )}
                   {!canUpload && !isUpToDate && (
                     <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                      <Clock className="h-3 w-3" /> Awaiting administrator review
+                      <Clock className="h-3 w-3" /> {pendingGatewayCount && !pendingReviewCount ? "Awaiting payment provider confirmation" : "Awaiting administrator review"}
                     </span>
                   )}
                   {membershipExpiresAt && (
@@ -957,7 +952,7 @@ export default function Payments() {
           defaultPhone={data?.profile?.phoneNumber || ""}
           applicationId={data.application.id}
           allowManual={false}
-          initiate={(mobilephone) => applicantServices.initiateAnnualRenewalPayment({ mobilephone, cpdDocumentUrl: gatewayCpdDocId || "", expectedAmount: Number(defaultAmountNum) })}
+          initiate={(mobilephone) => applicantServices.initiateAnnualRenewalPayment({ mobilephone, cpdDocumentUrl: gatewayCpdDocId || "", transactionId: unpaidTx?.id, expectedAmount: Number(defaultAmountNum), expectedCurrency: unpaidTx?.currency || "RWF" })}
           checkStatus={(transactionId) => applicantServices.getAnnualRenewalPaymentStatus(transactionId)}
           onSuccess={() => {
             toast.success("Payment confirmed — your membership has been renewed!");
@@ -996,8 +991,8 @@ export default function Payments() {
           applicationId={data.application.id}
           allowManual={false}
           initiate={(mobilephone) => defaultTxType === "Stamp_Fee"
-            ? applicantServices.initiateUpgradeFeePayment({ mobilephone, transactionId: unpaidTx.id, expectedAmount: Number(defaultAmountNum) })
-            : applicantServices.initiateFirstYearFeePayment({ mobilephone })}
+            ? applicantServices.initiateUpgradeFeePayment({ mobilephone, transactionId: unpaidTx.id, expectedAmount: Number(defaultAmountNum), expectedCurrency: unpaidTx.currency })
+            : applicantServices.initiateFirstYearFeePayment({ mobilephone, transactionId: unpaidTx.id, expectedAmount: Number(defaultAmountNum), expectedCurrency: unpaidTx.currency })}
           checkStatus={(transactionId) => defaultTxType === "Stamp_Fee"
             ? applicantServices.getUpgradeFeePaymentStatus(transactionId)
             : applicantServices.getFirstYearFeePaymentStatus(transactionId)}
@@ -1031,7 +1026,7 @@ export default function Payments() {
           defaultPhone={data?.profile?.phoneNumber || ""}
           applicationId={data.application.id}
           allowManual={false}
-          initiate={(mobilephone) => applicantServices.initiateProcessingFeePayment({ applicationId: data.application.id, mobilephone })}
+          initiate={(mobilephone) => applicantServices.initiateProcessingFeePayment({ applicationId: data.application.id, mobilephone, expectedAmount: Number(defaultAmountNum), expectedCurrency: unpaidTx?.currency || "RWF" })}
           checkStatus={(transactionId) => applicantServices.getProcessingFeePaymentStatus(transactionId)}
           onSuccess={() => {
             toast.success(isSubmittedProcessingFeeRetry

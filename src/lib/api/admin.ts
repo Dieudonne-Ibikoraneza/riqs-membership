@@ -51,6 +51,28 @@ export async function getApplicationsQueue(
   return data;
 }
 
+interface ApplicationStatusReportRow {
+  id: string;
+  status: string;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  firmName: string | null;
+  practiceLocation: string;
+  member: { fullName: string };
+  category: { categoryName: string };
+}
+
+export async function getApplicationStatusReport(
+  status: string,
+  dates: { submittedFrom?: string; submittedTo?: string } = {}
+): Promise<ApplicationStatusReportRow[]> {
+  const { data } = await axiosClient.get<{ applications: ApplicationStatusReportRow[] }>(
+    '/admin/reports/application-status',
+    { params: { status, ...dates } }
+  );
+  return data.applications;
+}
+
 export async function getApplicationDetail(id: string): Promise<any> {
   const { data } = await axiosClient.get(`/admin/applications/${id}`);
   return data;

@@ -14,6 +14,7 @@ interface MonthYearPickerProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  invalid?: boolean;
 }
 
 const MONTHS = [
@@ -145,6 +146,7 @@ export function MonthYearPicker({
   placeholder = "Select Date",
   className,
   disabled = false,
+  invalid,
 }: MonthYearPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState<"bottom" | "top">("bottom");
@@ -368,6 +370,7 @@ export function MonthYearPicker({
           value={inputText}
           placeholder={placeholder}
           disabled={disabled}
+          aria-invalid={invalid}
           onFocus={() => setIsTyping(true)}
           onChange={(e) => setInputText(e.target.value)}
           onBlur={commitTypedText}

@@ -3,23 +3,36 @@
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { MonthYearPicker } from "@/components/ui/month-picker";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   FileText, Download, Loader2, BarChart3, Users, CreditCard,
   GraduationCap, Star, CheckCircle2, Clock, AlertCircle,
-  ChevronRight, FileSpreadsheet, Printer
+  ChevronRight, ClipboardList, FileSpreadsheet, Printer
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { getMembersRegistry, getPendingPayments, getAllApc } from "@/lib/api/admin";
+import { getApplicationStatusReport, getMembersRegistry, getPendingPayments, getAllApc } from "@/lib/api/admin";
+import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
-import { cn } from "@/lib/utils";
+import { cn, formatEnumLabel, formatPracticeLocation } from "@/lib/utils";
 import { generateMembershipAssessmentPDF, generateApcAssessmentPDF, generateFormattedExcel } from "@/services/reportGenerator";
 
 // ─── Report Definitions ──────────────────────────────────────────────────────
 const REPORT_TYPES = [
+  {
+    id: "application_status",
+    title: "Application Status Report",
+    description: "Export submitted membership applications by their current workflow stage.",
+    icon: ClipboardList,
+    color: "text-blue-600",
+    bg: "bg-blue-50",
+    border: "border-blue-200",
+    tag: "Applications",
+    tagColor: "bg-blue-100 text-blue-700",
+  },
   {
     id: "membership_assessment",
     title: "Membership Assessment Report",
@@ -79,6 +92,12 @@ const REPORT_TYPES = [
 
 type ReportId = typeof REPORT_TYPES[number]["id"];
 
+const APPLICATION_REPORT_STATUSES = [
+  "Pending", "Under_Review", "Pending_Approval", "Correction_Required", "Approved", "Rejected",
+];
+
+const applicationDateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Africa/Kigali" });
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 function formatMemberClass(cls: string) {
   const map: Record<string, string> = {
@@ -128,7 +147,12 @@ function matchesPeriod(dateValue: string | Date | null | undefined, period: stri
 
 // ─── Page ───────────────────────────────────────────────────────────────────
 export default function ReportsPage() {
+  const { role } = useAuth();
+  const canExportApplications = role === "Admin" || role === "Approver";
   const [selected, setSelected] = useState<ReportId | null>(null);
+  const [applicationStatus, setApplicationStatus] = useState("all");
+  const [submittedFrom, setSubmittedFrom] = useState("");
+  const [submittedTo, setSubmittedTo] = useState("");
   const [generating, setGenerating] = useState(false);
   const [period, setPeriod] = useState("all");
   const [location, setLocation] = useState("all");
@@ -162,16 +186,45 @@ export default function ReportsPage() {
   const clearedTx = transactions.filter((t: any) => t.status === "Paid");
   const totalRevenue = clearedTx.reduce((s: number, t: any) => s + Number(t.amount), 0);
   const apcPassed = apcs.filter((a: any) => a.status === "Passed").length;
+  const invalidSubmissionRange = Boolean(submittedFrom && submittedTo && submittedFrom > submittedTo);
 
   // ─── Generate Report ─────────────────────────────────────────────────────
   const handleGenerate = async () => {
-    if (!selected) return;
+    if (!selected || (selected === "application_status" && (!canExportApplications || invalidSubmissionRange))) return;
     setGenerating(true);
     await new Promise(r => setTimeout(r, 600));
     try {
       const date = now();
 
-      if (selected === "membership_assessment") {
+      if (selected === "application_status") {
+        const applications = await getApplicationStatusReport(applicationStatus, {
+          submittedFrom: submittedFrom || undefined,
+          submittedTo: submittedTo || undefined,
+        });
+        if (applications.length === 0) {
+          toast.info("No applications match the selected filters.");
+          return;
+        }
+
+        const statusLabel = applicationStatus === "all" ? "All Submitted Stages" : formatEnumLabel(applicationStatus);
+        const submissionRange = [submittedFrom && `from ${submittedFrom}`, submittedTo && `through ${submittedTo}`].filter(Boolean).join(" ");
+        const filename = ["RIQS Application Status", statusLabel, submissionRange, date].filter(Boolean).join(" ").replaceAll(" ", "_");
+        await generateFormattedExcel(
+          `${filename}.xlsx`,
+          `RIQS — Application Status Report (${statusLabel})${submissionRange ? ` · Submitted ${submissionRange}` : ""}`,
+          ["Application ID", "Applicant Name", "Firm Name", "Category", "Location", "Status", "Submitted", "Approved"],
+          applications.map(app => [
+            app.id,
+            app.member.fullName,
+            app.firmName ?? "",
+            app.category.categoryName,
+            formatPracticeLocation(app.practiceLocation),
+            formatEnumLabel(app.status),
+            app.submittedAt ? applicationDateFormat.format(new Date(app.submittedAt)) : "",
+            app.approvedAt ? applicationDateFormat.format(new Date(app.approvedAt)) : "",
+          ])
+        );
+      } else if (selected === "membership_assessment") {
         const periodApcs = apcs.filter((a: any) => matchesPeriod(a.assessmentDate || a.createdAt, period));
         await generateMembershipAssessmentPDF(periodApcs, period);
       } else if (selected === "member_registry") {
@@ -294,7 +347,7 @@ export default function ReportsPage() {
         {/* Left — Report Type Selector */}
         <div className="lg:col-span-2 space-y-3">
           <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">1. Select report type</p>
-          {REPORT_TYPES.map((r, i) => (
+          {REPORT_TYPES.filter(r => r.id !== "application_status" || canExportApplications).map((r, i) => (
             <motion.button
               key={r.id}
               initial={{ opacity: 0, x: -12 }}
@@ -343,6 +396,54 @@ export default function ReportsPage() {
                 </div>
               ) : (
                 <>
+                  {selected === "application_status" && (
+                    <div className="space-y-1.5">
+                      <label htmlFor="application-report-status" className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Application Status</label>
+                      <Select value={applicationStatus} onValueChange={setApplicationStatus}>
+                        <SelectTrigger id="application-report-status" className="h-9 text-sm border-zinc-200">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Submitted Stages</SelectItem>
+                          {APPLICATION_REPORT_STATUSES.map(status => (
+                            <SelectItem key={status} value={status}>{formatEnumLabel(status)}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  {selected === "application_status" && (
+                    <fieldset className="space-y-2" aria-describedby={invalidSubmissionRange ? "submission-range-error" : "submission-range-help"}>
+                      <legend className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Submission Date</legend>
+                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
+                        <div className="min-w-0 space-y-1">
+                          <label htmlFor="submitted-from" className="block text-xs text-zinc-600">From</label>
+                          <MonthYearPicker
+                            id="submitted-from"
+                            value={submittedFrom}
+                            onChange={setSubmittedFrom}
+                            invalid={invalidSubmissionRange}
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <label htmlFor="submitted-to" className="block text-xs text-zinc-600">To</label>
+                          <MonthYearPicker
+                            id="submitted-to"
+                            value={submittedTo}
+                            onChange={setSubmittedTo}
+                            invalid={invalidSubmissionRange}
+                          />
+                        </div>
+                      </div>
+                      {invalidSubmissionRange ? (
+                        <p id="submission-range-error" role="alert" className="text-xs text-red-600">The start date must be on or before the end date.</p>
+                      ) : (
+                        <p id="submission-range-help" className="text-xs text-zinc-500">Dates are inclusive and use Kigali time. Either date is optional.</p>
+                      )}
+                    </fieldset>
+                  )}
+
                   {/* Period filter — only for reports whose records carry their own date
                       (assessments, transactions). Member Registry / Honorary Mentions are
                       point-in-time snapshots of current members, not date-ranged records, so
@@ -402,7 +503,7 @@ export default function ReportsPage() {
                   )}
 
                   {/* Data summary */}
-                  <div className="rounded-lg bg-zinc-50 border border-zinc-100 p-3 text-xs space-y-1.5">
+                  {selected !== "application_status" && <div className="rounded-lg bg-zinc-50 border border-zinc-100 p-3 text-xs space-y-1.5">
                     <p className="font-semibold text-zinc-600 uppercase tracking-wider text-[10px]">Preview</p>
                     {selected === "membership_assessment" && (() => {
                       const periodApcs = apcs.filter((a: any) => matchesPeriod(a.assessmentDate || a.createdAt, period));
@@ -445,13 +546,13 @@ export default function ReportsPage() {
                     {selected === "honorary_mentions" && (
                       <><p className="text-zinc-700"><span className="font-bold text-navy">{members.filter(m => m.isFellow || m.isHonorary || (m.honors || []).length > 0 || m.membershipClass === "Fellow").length}</span> honoured members</p><p className="text-zinc-500">Fellows: {fellowCount} · Honorary: {members.filter(m => m.isHonorary).length}</p></>
                     )}
-                  </div>
+                  </div>}
 
                   {/* Export button */}
                   <Button
                     className="w-full bg-navy hover:bg-navy/90 text-white font-semibold shadow-sm"
                     onClick={handleGenerate}
-                    disabled={generating || isLoading}
+                    disabled={generating || (selected === "application_status" ? invalidSubmissionRange : isLoading)}
                   >
                     {generating ? (
                       <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Generating...</>

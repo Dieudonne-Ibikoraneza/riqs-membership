@@ -91,6 +91,7 @@ const REPORT_TYPES = [
 ] as const;
 
 type ReportId = typeof REPORT_TYPES[number]["id"];
+type DateRange = { from: string; to: string };
 
 const APPLICATION_REPORT_STATUSES = [
   "Pending", "Under_Review", "Pending_Approval", "Correction_Required", "Approved", "Rejected",
@@ -124,25 +125,17 @@ function csvDownload(filename: string, rows: string[][]) {
 
 const now = () => new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
 
-// The Period selector (All Time / a year / a quarter) previously only changed the cosmetic
-// "Period: ..." label printed on the PDF — every report still included every record
-// regardless of which period was picked. This actually filters by the assessment's own date.
-function matchesPeriod(dateValue: string | Date | null | undefined, period: string): boolean {
-  if (period === "all") return true;
-  if (!dateValue) return false;
-  const d = new Date(dateValue);
-  if (Number.isNaN(d.getTime())) return false;
+function reportDateFilter({ from, to }: DateRange) {
+  if (!from && !to) return () => true;
 
-  const quarterMatch = period.match(/^Q([1-4]) (\d{4})$/);
-  if (quarterMatch) {
-    const quarter = Number(quarterMatch[1]);
-    const year = Number(quarterMatch[2]);
-    return d.getFullYear() === year && Math.floor(d.getMonth() / 3) + 1 === quarter;
-  }
-  if (/^\d{4}$/.test(period)) {
-    return d.getFullYear() === Number(period);
-  }
-  return true;
+  // Filter from Kigali midnight through the end of the selected To date.
+  const start = from ? Date.parse(`${from}T00:00:00+02:00`) : -Infinity;
+  const end = to ? Date.parse(`${to}T00:00:00+02:00`) + 24 * 60 * 60 * 1000 : Infinity;
+  return (date: string | Date | null | undefined) => {
+    if (!date) return false;
+    const time = new Date(date).getTime();
+    return time >= start && time < end;
+  };
 }
 
 // ─── Page ───────────────────────────────────────────────────────────────────
@@ -151,10 +144,9 @@ export default function ReportsPage() {
   const canExportApplications = role === "Admin" || role === "Approver";
   const [selected, setSelected] = useState<ReportId | null>(null);
   const [applicationStatus, setApplicationStatus] = useState("all");
-  const [submittedFrom, setSubmittedFrom] = useState("");
-  const [submittedTo, setSubmittedTo] = useState("");
+  const [submissionDates, setSubmissionDates] = useState<DateRange>({ from: "", to: "" });
+  const [reportDates, setReportDates] = useState<DateRange>({ from: "", to: "" });
   const [generating, setGenerating] = useState(false);
-  const [period, setPeriod] = useState("all");
   const [location, setLocation] = useState("all");
   const [memCategory, setMemCategory] = useState("all");
 
@@ -186,20 +178,34 @@ export default function ReportsPage() {
   const clearedTx = transactions.filter((t: any) => t.status === "Paid");
   const totalRevenue = clearedTx.reduce((s: number, t: any) => s + Number(t.amount), 0);
   const apcPassed = apcs.filter((a: any) => a.status === "Passed").length;
-  const invalidSubmissionRange = Boolean(submittedFrom && submittedTo && submittedFrom > submittedTo);
+
+  const isApplicationReport = selected === "application_status";
+  const isAssessmentReport = selected === "membership_assessment" || selected === "apc_assessments";
+  const isFinancialReport = selected === "financial_summary";
+  const hasDateRange = isApplicationReport || isAssessmentReport || isFinancialReport;
+  const dateRange = isApplicationReport ? submissionDates : reportDates;
+  const setDateRange = isApplicationReport ? setSubmissionDates : setReportDates;
+  const { from, to } = dateRange;
+  const invalidDateRange = Boolean(hasDateRange && from && to && from > to);
+  const matchesDates = reportDateFilter(dateRange);
+  const filteredApcs = isAssessmentReport ? apcs.filter(a => matchesDates(a.assessmentDate || a.createdAt)) : [];
+  const filteredTransactions = isFinancialReport ? transactions.filter(t => matchesDates(t.createdAt)) : [];
+  const filteredPaid = filteredTransactions.filter(t => t.status === "Paid");
+  const filteredRevenue = filteredPaid.reduce((sum, tx) => sum + Number(tx.amount), 0);
 
   // ─── Generate Report ─────────────────────────────────────────────────────
   const handleGenerate = async () => {
-    if (!selected || (selected === "application_status" && (!canExportApplications || invalidSubmissionRange))) return;
+    if (!selected || invalidDateRange || (isApplicationReport && !canExportApplications)) return;
     setGenerating(true);
     await new Promise(r => setTimeout(r, 600));
     try {
       const date = now();
+      const rangeLabel = [from && `from ${from}`, to && `through ${to}`].filter(Boolean).join(" ");
 
       if (selected === "application_status") {
         const applications = await getApplicationStatusReport(applicationStatus, {
-          submittedFrom: submittedFrom || undefined,
-          submittedTo: submittedTo || undefined,
+          submittedFrom: from || undefined,
+          submittedTo: to || undefined,
         });
         if (applications.length === 0) {
           toast.info("No applications match the selected filters.");
@@ -207,11 +213,10 @@ export default function ReportsPage() {
         }
 
         const statusLabel = applicationStatus === "all" ? "All Submitted Stages" : formatEnumLabel(applicationStatus);
-        const submissionRange = [submittedFrom && `from ${submittedFrom}`, submittedTo && `through ${submittedTo}`].filter(Boolean).join(" ");
-        const filename = ["RIQS Application Status", statusLabel, submissionRange, date].filter(Boolean).join(" ").replaceAll(" ", "_");
+        const filename = ["RIQS Application Status", statusLabel, rangeLabel, date].filter(Boolean).join(" ").replaceAll(" ", "_");
         await generateFormattedExcel(
           `${filename}.xlsx`,
-          `RIQS — Application Status Report (${statusLabel})${submissionRange ? ` · Submitted ${submissionRange}` : ""}`,
+          `RIQS — Application Status Report (${statusLabel})${rangeLabel ? ` · Submitted ${rangeLabel}` : ""}`,
           ["Application ID", "Applicant Name", "Firm Name", "Category", "Location", "Status", "Submitted", "Approved"],
           applications.map(app => [
             app.id,
@@ -225,8 +230,7 @@ export default function ReportsPage() {
           ])
         );
       } else if (selected === "membership_assessment") {
-        const periodApcs = apcs.filter((a: any) => matchesPeriod(a.assessmentDate || a.createdAt, period));
-        await generateMembershipAssessmentPDF(periodApcs, period);
+        await generateMembershipAssessmentPDF(filteredApcs, rangeLabel || "All Time");
       } else if (selected === "member_registry") {
         const filtered = members.filter(m => {
           if (location !== "all" && m.practiceLocation !== location) return false;
@@ -251,18 +255,15 @@ export default function ReportsPage() {
           rows
         );
       } else if (selected === "financial_summary") {
-        const periodTx = transactions.filter((t: any) => matchesPeriod(t.createdAt, period));
-        const periodPaidTx = periodTx.filter((t: any) => t.status === "Paid");
-        const periodRevenue = periodPaidTx.reduce((s: number, t: any) => s + Number(t.amount), 0);
         const rows: string[][] = [];
-        periodTx.forEach(t => {
-          rows.push([t.transactionReference || "", new Date(t.createdAt).toLocaleDateString(),
+        filteredTransactions.forEach(t => {
+          rows.push([t.transactionReference || "", t.createdAt ? new Date(t.createdAt).toLocaleDateString("en-GB", { timeZone: "Africa/Kigali" }) : "",
             t.txType?.replace(/_/g, " ") || "", t.paymentMethod?.replace(/_/g, " ") || "",
             String(t.amount), t.currency || "RWF", t.status?.replace(/_/g, " ") || "", t.full_name || ""]);
         });
-        rows.push([], ["Total Revenue (Paid):", `RWF ${periodRevenue.toLocaleString()}`],
-          ["Paid Transactions:", String(periodPaidTx.length)],
-          ["Pending Transactions:", String(periodTx.filter((t: any) => t.status === "Pending_Verification").length)]);
+        rows.push([], ["Total Revenue (Paid):", `RWF ${filteredRevenue.toLocaleString()}`],
+          ["Paid Transactions:", String(filteredPaid.length)],
+          ["Pending Transactions:", String(filteredTransactions.filter(t => t.status === "Pending_Verification").length)]);
         await generateFormattedExcel(
           `RIQS_Financial_Summary_${date.replace(/ /g, "_")}.xlsx`,
           "RIQS — Financial Summary Report",
@@ -270,8 +271,7 @@ export default function ReportsPage() {
           rows
         );
       } else if (selected === "apc_assessments") {
-        const periodApcs = apcs.filter((a: any) => matchesPeriod(a.assessmentDate || a.createdAt, period));
-        await generateApcAssessmentPDF(periodApcs);
+        await generateApcAssessmentPDF(filteredApcs);
       } else if (selected === "honorary_mentions") {
         const honMembers = members.filter(m =>
           m.isFellow || m.isHonorary || (m.honors || []).length > 0 || m.membershipClass === "Fellow"
@@ -413,58 +413,37 @@ export default function ReportsPage() {
                     </div>
                   )}
 
-                  {selected === "application_status" && (
-                    <fieldset className="space-y-2" aria-describedby={invalidSubmissionRange ? "submission-range-error" : "submission-range-help"}>
-                      <legend className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Submission Date</legend>
+                  {hasDateRange && (
+                    <fieldset className="space-y-2" aria-describedby={invalidDateRange ? "report-range-error" : "report-range-help"}>
+                      <legend className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
+                        {isApplicationReport ? "Submission Date" : isAssessmentReport ? "Assessment Date" : "Transaction Date"}
+                      </legend>
                       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
                         <div className="min-w-0 space-y-1">
-                          <label htmlFor="submitted-from" className="block text-xs text-zinc-600">From</label>
+                          <label htmlFor="report-date-from" className="block text-xs text-zinc-600">From</label>
                           <MonthYearPicker
-                            id="submitted-from"
-                            value={submittedFrom}
-                            onChange={setSubmittedFrom}
-                            invalid={invalidSubmissionRange}
+                            id="report-date-from"
+                            value={from}
+                            onChange={value => setDateRange(dates => ({ ...dates, from: value }))}
+                            invalid={invalidDateRange}
                           />
                         </div>
                         <div className="min-w-0 space-y-1">
-                          <label htmlFor="submitted-to" className="block text-xs text-zinc-600">To</label>
+                          <label htmlFor="report-date-to" className="block text-xs text-zinc-600">To</label>
                           <MonthYearPicker
-                            id="submitted-to"
-                            value={submittedTo}
-                            onChange={setSubmittedTo}
-                            invalid={invalidSubmissionRange}
+                            id="report-date-to"
+                            value={to}
+                            onChange={value => setDateRange(dates => ({ ...dates, to: value }))}
+                            invalid={invalidDateRange}
                           />
                         </div>
                       </div>
-                      {invalidSubmissionRange ? (
-                        <p id="submission-range-error" role="alert" className="text-xs text-red-600">The start date must be on or before the end date.</p>
+                      {invalidDateRange ? (
+                        <p id="report-range-error" role="alert" className="text-xs text-red-600">The start date must be on or before the end date.</p>
                       ) : (
-                        <p id="submission-range-help" className="text-xs text-zinc-500">Dates are inclusive and use Kigali time. Either date is optional.</p>
+                        <p id="report-range-help" className="text-xs text-zinc-500">Dates are inclusive and use Kigali time. Either date is optional.</p>
                       )}
                     </fieldset>
-                  )}
-
-                  {/* Period filter — only for reports whose records carry their own date
-                      (assessments, transactions). Member Registry / Honorary Mentions are
-                      point-in-time snapshots of current members, not date-ranged records, so
-                      the selector is hidden rather than shown as a control that does nothing. */}
-                  {["membership_assessment", "financial_summary", "apc_assessments"].includes(selected) && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Period</label>
-                      <Select value={period} onValueChange={setPeriod}>
-                        <SelectTrigger className="h-9 text-sm border-zinc-200">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All Time</SelectItem>
-                          <SelectItem value="2026">Year 2026</SelectItem>
-                          <SelectItem value="2025">Year 2025</SelectItem>
-                          <SelectItem value="2024">Year 2024</SelectItem>
-                          <SelectItem value="Q1 2026">Q1 2026</SelectItem>
-                          <SelectItem value="Q2 2026">Q2 2026</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
                   )}
 
                   {/* Location filter — only for member reports */}
@@ -503,16 +482,15 @@ export default function ReportsPage() {
                   )}
 
                   {/* Data summary */}
-                  {selected !== "application_status" && <div className="rounded-lg bg-zinc-50 border border-zinc-100 p-3 text-xs space-y-1.5">
+                  {!isApplicationReport && !invalidDateRange && <div className="rounded-lg bg-zinc-50 border border-zinc-100 p-3 text-xs space-y-1.5">
                     <p className="font-semibold text-zinc-600 uppercase tracking-wider text-[10px]">Preview</p>
                     {selected === "membership_assessment" && (() => {
-                      const periodApcs = apcs.filter((a: any) => matchesPeriod(a.assessmentDate || a.createdAt, period));
-                      const passed = periodApcs.filter((a: any) => a.status === "Passed").length;
-                      const failed = periodApcs.filter((a: any) => a.status === "Failed").length;
-                      const absent = periodApcs.filter((a: any) => a.status === "No_Show").length;
+                      const passed = filteredApcs.filter(a => a.status === "Passed").length;
+                      const failed = filteredApcs.filter(a => a.status === "Failed").length;
+                      const absent = filteredApcs.filter(a => a.status === "No_Show").length;
                       return (
                         <>
-                          <p className="text-zinc-700"><span className="font-bold text-navy">{periodApcs.length}</span> assessment{periodApcs.length === 1 ? "" : "s"} in this period</p>
+                          <p className="text-zinc-700"><span className="font-bold text-navy">{filteredApcs.length}</span> assessment{filteredApcs.length === 1 ? "" : "s"} in this period</p>
                           <p className="text-zinc-500">Passed: {passed} · Failed: {failed} · Absent: {absent}</p>
                         </>
                       );
@@ -524,25 +502,18 @@ export default function ReportsPage() {
                         return true;
                       }).length}</span> members match filters</p>
                     )}
-                    {selected === "financial_summary" && (() => {
-                      const periodTx = transactions.filter((t: any) => matchesPeriod(t.createdAt, period));
-                      const periodRevenue = periodTx.filter((t: any) => t.status === "Paid").reduce((s: number, t: any) => s + Number(t.amount), 0);
-                      return (
-                        <>
-                          <p className="text-zinc-700"><span className="font-bold text-navy">{periodTx.length}</span> transaction{periodTx.length === 1 ? "" : "s"} in this period</p>
-                          <p className="text-zinc-500">Revenue: RWF {periodRevenue.toLocaleString()}</p>
-                        </>
-                      );
-                    })()}
-                    {selected === "apc_assessments" && (() => {
-                      const periodApcs = apcs.filter((a: any) => matchesPeriod(a.assessmentDate || a.createdAt, period));
-                      return (
-                        <>
-                          <p className="text-zinc-700"><span className="font-bold text-navy">{periodApcs.length}</span> APC record{periodApcs.length === 1 ? "" : "s"} in this period</p>
-                          <p className="text-zinc-500">Passed: {periodApcs.filter((a: any) => a.status === "Passed").length} · Failed: {periodApcs.filter((a: any) => a.status === "Failed").length}</p>
-                        </>
-                      );
-                    })()}
+                    {isFinancialReport && (
+                      <>
+                        <p className="text-zinc-700"><span className="font-bold text-navy">{filteredTransactions.length}</span> transaction{filteredTransactions.length === 1 ? "" : "s"} in this period</p>
+                        <p className="text-zinc-500">Revenue: RWF {filteredRevenue.toLocaleString()}</p>
+                      </>
+                    )}
+                    {selected === "apc_assessments" && (
+                      <>
+                        <p className="text-zinc-700"><span className="font-bold text-navy">{filteredApcs.length}</span> APC record{filteredApcs.length === 1 ? "" : "s"} in this period</p>
+                        <p className="text-zinc-500">Passed: {filteredApcs.filter(a => a.status === "Passed").length} · Failed: {filteredApcs.filter(a => a.status === "Failed").length}</p>
+                      </>
+                    )}
                     {selected === "honorary_mentions" && (
                       <><p className="text-zinc-700"><span className="font-bold text-navy">{members.filter(m => m.isFellow || m.isHonorary || (m.honors || []).length > 0 || m.membershipClass === "Fellow").length}</span> honoured members</p><p className="text-zinc-500">Fellows: {fellowCount} · Honorary: {members.filter(m => m.isHonorary).length}</p></>
                     )}
@@ -552,7 +523,7 @@ export default function ReportsPage() {
                   <Button
                     className="w-full bg-navy hover:bg-navy/90 text-white font-semibold shadow-sm"
                     onClick={handleGenerate}
-                    disabled={generating || (selected === "application_status" ? invalidSubmissionRange : isLoading)}
+                    disabled={generating || invalidDateRange || (!isApplicationReport && isLoading)}
                   >
                     {generating ? (
                       <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Generating...</>

@@ -24,7 +24,6 @@ import { PaginationBar } from "@/components/ui/pagination-bar";
 type SortKey = "name" | "id" | "category";
 type View = "cards" | "table";
 
-// All Members is the default, followed by one tab per compliant-member list.
 // The category tabs mirror the segmented "Compliant Professional
 // Engineers / Technologists / Technicians / Firms" pattern other institutes use, in place of
 // the old category dropdown. `title` drives the page heading so it always names exactly the
@@ -46,7 +45,7 @@ const CATEGORY_TABS: { id: string; label: string; title: string; noun: string; e
 export default function MembersPage() {
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [activeTab, setActiveTab] = useState<string>(CATEGORY_TABS[0].id);
+  const [activeTab, setActiveTab] = useState<string>("Professional");
   const [view, setView] = useState<View>("cards");
   const [page, setPage] = useState(1);
   const [sortKey, setSortKey] = useState<SortKey>("name");

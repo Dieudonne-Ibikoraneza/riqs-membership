@@ -593,7 +593,7 @@ export default function Review({ params }: PageProps) {
             variant="outline"
             className="border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/30 dark:text-purple-400 ml-2"
           >
-            Mentorship Upgrade
+            Membership Upgrade
           </Badge>
         </div>
         <div className="flex items-center gap-2">

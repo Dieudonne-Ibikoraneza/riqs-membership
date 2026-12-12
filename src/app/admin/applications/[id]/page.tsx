@@ -591,7 +591,7 @@ export default function Review({ params }: PageProps) {
           {app.mentorship && (app.mentorship.upgradeRequested || (app.logbookEntries && app.logbookEntries.length > 0)) && (
             <Link href={`/admin/mentorship/${app.id}`}>
               <Button size="default" variant="default" className="bg-purple-600 hover:bg-purple-700 text-white font-medium shadow-sm">
-                Mentorship Upgrade Review
+                Membership Upgrade Review
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </Link>

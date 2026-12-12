@@ -37,18 +37,23 @@ import {
   Star
 } from "lucide-react";
 import { toast } from "sonner";
-import { cn, formatPracticeLocation } from "@/lib/utils";
+import { cn, formatEnumLabel, formatPracticeLocation } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { motion, AnimatePresence } from "framer-motion";
 
+const MEMBERSHIP_UPGRADE_STATUS = "Mentorship_Upgrade";
 const STATUSES = [
   "Pending",
-  "Under Review",
-  "Correction Required",
+  "Under_Review",
+  "Correction_Required",
   "Approved",
   "Rejected",
-  "Mentorship Upgrade",
+  MEMBERSHIP_UPGRADE_STATUS,
 ];
+
+function formatApplicationStatus(status: string) {
+  return status === MEMBERSHIP_UPGRADE_STATUS ? "Membership Upgrade" : formatEnumLabel(status);
+}
 
 type SortKey =
   | "applicant"
@@ -64,7 +69,7 @@ export default function AdminApps() {
   
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [status, setStatus] = useState<string>(isMentorshipRoute ? "Mentorship Upgrade" : "all");
+  const [status, setStatus] = useState<string>(isMentorshipRoute ? MEMBERSHIP_UPGRADE_STATUS : "all");
   const [loc, setLoc] = useState<string>("all");
   const [cat, setCat] = useState<string>("all");
   const [sortKey, setSortKey] = useState<SortKey>("submitted");
@@ -120,7 +125,7 @@ export default function AdminApps() {
           category: a.category_name,
           practiceLocation: a.location,
           submittedAt: new Date(a.submitted_at).toISOString().split('T')[0],
-          status: a.status.replace("_", " "),
+          status: a.status,
           photoId: a.photoId,
           profilePhotoUrl: a.profilePhotoUrl
         }));
@@ -172,7 +177,7 @@ export default function AdminApps() {
   };
 
   const handleReviewClick = async (a: any) => {
-    if (a.status === "Mentorship Upgrade") {
+    if (a.status === MEMBERSHIP_UPGRADE_STATUS) {
       router.push(`/admin/mentorship/${a.id}`);
       return;
     }
@@ -193,7 +198,7 @@ export default function AdminApps() {
         a.applicantName,
         a.category,
         a.practiceLocation,
-        a.status,
+        formatApplicationStatus(a.status),
         a.submittedAt,
       ]),
     );
@@ -290,7 +295,7 @@ export default function AdminApps() {
                     <SelectItem value="all">All statuses</SelectItem>
                     {STATUSES.map((s) => (
                       <SelectItem key={s} value={s}>
-                        {s}
+                        {formatApplicationStatus(s)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -737,13 +742,13 @@ function StatusBadge({ status }: { status: string }) {
         "font-semibold border-none px-2.5 py-1 text-xs flex items-center w-fit gap-1",
         status === "Approved"
           ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-          : status === "Mentorship Upgrade"
+          : status === MEMBERSHIP_UPGRADE_STATUS
             ? "bg-purple-100 text-purple-700 dark:bg-purple-950/30 dark:text-purple-400"
           : status === "Pending"
             ? "bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
-            : status === "Under Review"
+            : status === "Under_Review"
               ? "bg-blue-100 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400"
-              : status === "Correction Required"
+              : status === "Correction_Required"
                 ? "bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400"
                 : "bg-rose-100 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400",
       )}
@@ -754,19 +759,19 @@ function StatusBadge({ status }: { status: string }) {
       {status === "Pending" && (
         <Clock className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
       )}
-      {status === "Mentorship Upgrade" && (
+      {status === MEMBERSHIP_UPGRADE_STATUS && (
         <Clock className="h-3 w-3 shrink-0 text-purple-600 dark:text-purple-400" />
       )}
-      {status === "Under Review" && (
+      {status === "Under_Review" && (
         <Eye className="h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
       )}
-      {status === "Correction Required" && (
+      {status === "Correction_Required" && (
         <AlertTriangle className="h-3 w-3 shrink-0 text-orange-600 dark:text-orange-400" />
       )}
       {status === "Rejected" && (
         <XCircle className="h-3 w-3 shrink-0 text-rose-600 dark:text-rose-400" />
       )}
-      {status}
+      {formatApplicationStatus(status)}
     </Badge>
   );
 }

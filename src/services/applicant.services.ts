@@ -26,6 +26,7 @@ export interface ApplicantProfileResponse {
     pendingUpgradeClass?: string | null;
     category_name: string;
     processing_fee?: string | number;
+    currency?: string;
     submittedAt: string | null;
     approvedAt?: string | null;
     reviewerNotes?: string | null;
@@ -176,7 +177,7 @@ export const applicantServices = {
     return response.data;
   },
 
-  initiateProcessingFeePayment: async (data: { applicationId: string; mobilephone: string }): Promise<{
+  initiateProcessingFeePayment: async (data: { applicationId: string; mobilephone: string; expectedAmount?: number; expectedCurrency?: string }): Promise<{
     status: string;
     transactionId: string;
     message: string;
@@ -195,7 +196,7 @@ export const applicantServices = {
     return response.data;
   },
 
-  initiateAnnualRenewalPayment: async (data: { mobilephone: string; cpdDocumentUrl: string; expectedAmount?: number }): Promise<{
+  initiateAnnualRenewalPayment: async (data: { mobilephone: string; cpdDocumentUrl: string; transactionId?: string; expectedAmount: number; expectedCurrency: string }): Promise<{
     status: string;
     transactionId: string;
     message: string;
@@ -216,7 +217,7 @@ export const applicantServices = {
     return response.data;
   },
 
-  initiateFirstYearFeePayment: async (data: { mobilephone: string }): Promise<{
+  initiateFirstYearFeePayment: async (data: { mobilephone: string; transactionId: string; expectedAmount: number; expectedCurrency: string }): Promise<{
     status: string;
     transactionId: string;
     message: string;
@@ -234,7 +235,7 @@ export const applicantServices = {
     return response.data;
   },
 
-  initiateUpgradeFeePayment: async (data: { mobilephone: string; transactionId: string; expectedAmount?: number }) => {
+  initiateUpgradeFeePayment: async (data: { mobilephone: string; transactionId: string; expectedAmount: number; expectedCurrency: string }) => {
     const response = await axiosClient.post('/payments/upgrade-fee/initiate', data);
     return response.data;
   },

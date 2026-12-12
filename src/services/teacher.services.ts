@@ -68,8 +68,8 @@ export const teacherServices = {
     const { data } = await axiosClient.post("/teacher/submit-student-application", { applicationId });
     return data;
   },
-  initiateProcessingFeePayment: async ({ applicationId, mobilephone }: { applicationId: string; mobilephone: string }) => {
-    const { data } = await axiosClient.post(`/teacher/application/${applicationId}/payment/initiate`, { mobilephone });
+  initiateProcessingFeePayment: async ({ applicationId, mobilephone, expectedAmount, expectedCurrency }: { applicationId: string; mobilephone: string; expectedAmount: number; expectedCurrency: string }) => {
+    const { data } = await axiosClient.post(`/teacher/application/${applicationId}/payment/initiate`, { mobilephone, expectedAmount, expectedCurrency });
     return data;
   },
   getProcessingFeePaymentStatus: async (applicationId: string, transactionId: string) => {

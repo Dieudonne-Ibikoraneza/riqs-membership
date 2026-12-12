@@ -711,7 +711,8 @@ export default function Application() {
       amount={Number(activeApp?.category?.processingFee || 0)}
       defaultPhone={data.personal.phone || ""}
       applicationId={appId!}
-      initiate={(mobilephone) => teacherServices.initiateProcessingFeePayment({ applicationId: appId!, mobilephone })}
+      currency={activeApp?.category?.currency || "RWF"}
+      initiate={(mobilephone) => teacherServices.initiateProcessingFeePayment({ applicationId: appId!, mobilephone, expectedAmount: Number(activeApp?.category?.processingFee || 0), expectedCurrency: activeApp?.category?.currency || "RWF" })}
       checkStatus={(transactionId) => teacherServices.getProcessingFeePaymentStatus(appId!, transactionId)}
       onSuccess={async () => {
         await handleApplicationSubmitted();

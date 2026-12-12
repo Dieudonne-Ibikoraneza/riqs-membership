@@ -1,6 +1,7 @@
 "use client";
 
 import { MemberIdentityEditor } from "@/components/MemberIdentityEditor";
+import { MemberEmailComposer } from "@/components/MemberEmailComposer";
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -23,8 +24,8 @@ import {
   ArrowLeft, Star, StarOff, User, Mail, Phone, MapPin, Calendar,
   CreditCard, FileText, Shield, Clock, AlertTriangle, CheckCircle2, MessageSquare,
   Ticket, TrendingUp, Award, ExternalLink, BadgeCheck, MoreVertical,
-  Building2, Globe, IdCard, Activity, ChevronRight, Download, Send,
-  Maximize2, Minus, X, Loader2, Medal, UserPlus, UserMinus, Lock, Unlock, Trash2
+  Building2, Globe, IdCard, Activity, ChevronRight, Download,
+  Loader2, Medal, UserPlus, UserMinus, Lock, Unlock, Trash2
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -42,10 +43,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { getMemberById, awardFellowStatus, revokeFellowStatus, changeMembershipCategory, sendAdminEmail, updateMemberHonors, promoteToMentor, revokeMentorStatus, getMentorsForAssignment, assignMentorToApplication, lockMember, unlockMember, deleteMember, type AssignmentMentor } from "@/lib/api/admin";
+import { getMemberById, awardFellowStatus, revokeFellowStatus, changeMembershipCategory, updateMemberHonors, promoteToMentor, revokeMentorStatus, getMentorsForAssignment, assignMentorToApplication, lockMember, unlockMember, deleteMember, type AssignmentMentor } from "@/lib/api/admin";
 import { axiosClient } from "@/lib/axiosClient";
 import { formatPracticeLocation, formatEnumLabel, isStaffRole } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { useAuth } from "@/lib/auth";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
@@ -116,9 +117,6 @@ export default function AdminMemberProfilePage() {
   // Email state
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeMinimized, setComposeMinimized] = useState(false);
-  const [emailSubject, setEmailSubject] = useState("");
-  const [emailBody, setEmailBody] = useState("");
-  const [isSending, setIsSending] = useState(false);
 
   const fetchMember = async () => {
     try {
@@ -129,32 +127,6 @@ export default function AdminMemberProfilePage() {
       router.back();
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSendEmail = async () => {
-    if (!emailSubject.trim() || !emailBody.trim()) {
-      toast.error("Subject and message are required.");
-      return;
-    }
-    setIsSending(true);
-    try {
-      const formData = new FormData();
-      formData.append("recipientType", "selected");
-      formData.append("memberIds", JSON.stringify([member.id]));
-      formData.append("subject", emailSubject);
-      formData.append("body", emailBody);
-
-      await sendAdminEmail(formData);
-
-      toast.success(`Email successfully sent to ${member.fullName}!`);
-      setComposeOpen(false);
-      setEmailSubject("");
-      setEmailBody("");
-    } catch (err) {
-      toast.error("Failed to send email.");
-    } finally {
-      setIsSending(false);
     }
   };
 
@@ -1271,112 +1243,14 @@ export default function AdminMemberProfilePage() {
 
       {/* Floating Email Button - removed (icon in header handles this) */}
 
-      {/* Gmail-style Compose Box */}
-      <AnimatePresence>
-        {composeOpen && member && (
-          <motion.div
-            initial={{ opacity: 0, y: 100, scale: 0.95 }}
-            animate={{ 
-              opacity: 1, 
-              y: 0,
-              scale: 1,
-              height: composeMinimized ? 48 : 500,
-            }}
-            exit={{ opacity: 0, y: 100, scale: 0.95 }}
-            transition={{ 
-              type: "spring", 
-              damping: 28, 
-              stiffness: 220,
-              height: { type: "spring", damping: 30, stiffness: 250 }
-            }}
-            className="fixed bottom-6 right-6 z-[200] w-full sm:w-[480px] bg-white dark:bg-zinc-900 rounded-xl shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col"
-            style={{ maxHeight: "80vh" }}
-          >
-            {/* Header */}
-            <div 
-              className="h-12 bg-navy text-white flex items-center justify-between px-4 cursor-pointer shrink-0"
-              onClick={() => setComposeMinimized(!composeMinimized)}
-            >
-              <div className="font-semibold text-sm">
-                New Message to {member.fullName}
-              </div>
-              <div className="flex items-center gap-1">
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/20"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setComposeMinimized(!composeMinimized);
-                  }}
-                >
-                  <motion.span
-                    animate={{ rotate: composeMinimized ? 180 : 0 }}
-                    transition={{ type: "spring", damping: 20, stiffness: 200 }}
-                    className="inline-flex"
-                  >
-                    {composeMinimized ? <Maximize2 className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
-                  </motion.span>
-                </Button>
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/20"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setComposeOpen(false);
-                  }}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-
-            {/* Body */}
-            <div className="flex-1 overflow-y-auto flex flex-col bg-zinc-50 dark:bg-zinc-950">
-              <div className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-                <input
-                  type="text"
-                  placeholder="Subject"
-                  value={emailSubject}
-                  onChange={(e) => setEmailSubject(e.target.value)}
-                  className="w-full bg-transparent border-none outline-none text-sm font-semibold text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 placeholder:font-normal"
-                />
-              </div>
-              <textarea
-                placeholder="Write your message here..."
-                value={emailBody}
-                onChange={(e) => setEmailBody(e.target.value)}
-                className="flex-1 w-full bg-transparent border-none outline-none resize-none p-4 text-sm text-zinc-700 dark:text-zinc-300 placeholder:text-zinc-400"
-              />
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 bg-white dark:bg-zinc-900 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
-              <div className="text-xs text-muted-foreground">
-                Email will be sent via system
-              </div>
-              <Button 
-                onClick={handleSendEmail} 
-                disabled={isSending || !emailSubject.trim() || !emailBody.trim()}
-                className="bg-navy hover:bg-navy/90 text-white rounded-none px-6"
-              >
-                {isSending ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Sending...
-                  </>
-                ) : (
-                  <>
-                    <Send className="mr-2 h-4 w-4" />
-                    Send
-                  </>
-                )}
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <MemberEmailComposer
+        open={composeOpen}
+        minimized={composeMinimized}
+        memberIds={[member.id]}
+        memberName={member.fullName}
+        onMinimizedChange={setComposeMinimized}
+        onClose={() => setComposeOpen(false)}
+      />
 
       </div>{/* end max-w-7xl content */}
     </div>

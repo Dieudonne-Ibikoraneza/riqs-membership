@@ -41,12 +41,16 @@ export function RichTextEditor({
   placeholder,
   id,
   sanitizeContent,
+  fillHeight = false,
+  ariaLabel = "Rich text description",
 }: {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
   id?: string;
   sanitizeContent?: (html: string) => string;
+  fillHeight?: boolean;
+  ariaLabel?: string;
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
   const [isEmpty, setIsEmpty] = useState(!value);
@@ -73,6 +77,7 @@ export function RichTextEditor({
   const [linkUrl, setLinkUrl] = useState("");
   const [linkError, setLinkError] = useState("");
   const savedSelectionRef = useRef<Range | null>(null);
+  const pendingLinkRef = useRef<string | null>(null);
 
   const lastHtmlRef = useRef(value);
   // Set initial content cleanly and handle uncontrolled updates.
@@ -152,37 +157,13 @@ export function RichTextEditor({
     updateActiveStyles();
   }, [handleInput, updateActiveStyles]);
 
-  // Save selection before opening modal
-  const saveSelection = () => {
-    if (typeof window !== "undefined") {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0) {
-        savedSelectionRef.current = sel.getRangeAt(0);
-      }
-    }
-  };
-
-  // Restore selection before inserting HTML
-  const restoreSelection = () => {
-    if (typeof window !== "undefined" && savedSelectionRef.current) {
-      const sel = window.getSelection();
-      if (sel) {
-        sel.removeAllRanges();
-        sel.addRange(savedSelectionRef.current);
-      }
-    }
-  };
-
   const handleLinkClick = () => {
-    saveSelection();
-    let selectedText = "";
-    if (typeof window !== "undefined") {
-      const sel = window.getSelection();
-      if (sel) {
-        selectedText = sel.toString();
-      }
-    }
-    setLinkText(selectedText);
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    savedSelectionRef.current = range && editorRef.current?.contains(range.commonAncestorContainer)
+      ? range.cloneRange()
+      : null;
+    setLinkText(savedSelectionRef.current?.toString() || "");
     setLinkUrl("");
     setLinkError("");
     setLinkDialogOpen(true);
@@ -191,15 +172,34 @@ export function RichTextEditor({
   const handleInsertLink = () => {
     const url = safeRichTextUrl(linkUrl);
     if (!url) { setLinkError("Enter an http, https, email, telephone, or site-relative link."); return; }
-    editorRef.current?.focus();
-    restoreSelection();
     const link = document.createElement("a");
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = linkText.trim() || url;
-    exec("insertHTML", link.outerHTML);
+    pendingLinkRef.current = link.outerHTML;
     setLinkDialogOpen(false);
+  };
+
+  const insertLinkAfterClose = (event: Event) => {
+    const html = pendingLinkRef.current;
+    const editor = editorRef.current;
+    pendingLinkRef.current = null;
+    if (!html || !editor) return;
+
+    // The dialog holds focus until it closes. Restore the editor selection before inserting.
+    event.preventDefault();
+    editor.focus();
+    const selection = window.getSelection();
+    let range = savedSelectionRef.current;
+    if (!range || !editor.contains(range.commonAncestorContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+    }
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    exec("insertHTML", html);
   };
 
   const ToolBtn = ({
@@ -243,9 +243,12 @@ export function RichTextEditor({
   );
 
   return (
-    <div className="rounded-md border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-white dark:bg-zinc-950">
+    <div className={cn(
+      "rounded-md border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-white dark:bg-zinc-950",
+      fillHeight && "flex h-full min-h-56 flex-col",
+    )}>
       {/* Toolbar */}
-      <div role="toolbar" aria-label="Text formatting" className="flex flex-wrap items-center gap-0.5 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/50 px-2 py-1.5">
+      <div role="toolbar" aria-label="Text formatting" className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/50 px-2 py-1.5">
         <ToolBtn icon={Undo2} cmd="undo" title="Undo" disabled={!canUndo} />
         <ToolBtn icon={Redo2} cmd="redo" title="Redo" disabled={!canRedo} />
         <div className="mx-1 h-5 w-px bg-zinc-200 dark:bg-zinc-700" />
@@ -293,7 +296,7 @@ export function RichTextEditor({
       </div>
 
       {/* Editable Area */}
-      <div className="relative">
+      <div className={cn("relative", fillHeight && "flex min-h-0 flex-1 flex-col")}>
         {isEmpty && placeholder && (
           <div className="pointer-events-none absolute inset-0 px-4 py-3 text-sm text-muted-foreground font-sans">
             {placeholder}
@@ -304,7 +307,7 @@ export function RichTextEditor({
           id={id}
           role="textbox"
           aria-multiline="true"
-          aria-label="Rich text description"
+          aria-label={ariaLabel}
           onPaste={sanitizeContent ? (event) => {
             event.preventDefault();
             const html = event.clipboardData.getData("text/html");
@@ -314,13 +317,16 @@ export function RichTextEditor({
           onDrop={sanitizeContent ? (event) => event.preventDefault() : undefined}
           contentEditable
           suppressContentEditableWarning
-          className="min-h-[280px] max-h-[500px] overflow-y-auto px-4 py-3 text-sm leading-relaxed outline-none focus:ring-0 prose prose-sm prose-zinc dark:prose-invert max-w-none [&_p]:mb-4 [&_ul]:mb-4 [&_ol]:mb-4 [&_li]:mb-2 [&_h1]:mb-4 [&_h2]:mb-4 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-navy [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-navy [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-blue-600 [&_a]:underline"
+          className={cn(
+            "overflow-y-auto px-4 py-3 text-sm leading-relaxed outline-none focus:ring-0 prose prose-sm prose-zinc dark:prose-invert max-w-none [&_p]:mb-4 [&_ul]:mb-4 [&_ol]:mb-4 [&_li]:mb-2 [&_h1]:mb-4 [&_h2]:mb-4 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-navy [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-navy [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-blue-600 [&_a]:underline",
+            fillHeight ? "min-h-0 flex-1 break-words" : "min-h-[280px] max-h-[500px]",
+          )}
         />
       </div>
 
       {/* Link Insertion Dialog */}
       <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md" onCloseAutoFocus={insertLinkAfterClose}>
           <DialogHeader>
             <DialogTitle className="text-navy">Insert Link</DialogTitle>
             <DialogDescription>Enter the text and web, email, telephone, or site-relative address to link to.</DialogDescription>

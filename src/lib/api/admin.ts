@@ -23,6 +23,20 @@ export interface AdminQueueResponse {
   };
 }
 
+export async function getNextReview(after: string, listReturn: string) {
+  const list = new URLSearchParams(listReturn.split("?")[1]);
+  const params = new URLSearchParams({ view: "nextReview", after });
+  for (const [key, apiKey] of Object.entries({
+    q: "q", loc: "location", cat: "category", sortKey: "sortKey", sortDir: "sortDir",
+  })) {
+    const value = list.get(key);
+    if (value) params.set(apiKey, value);
+  }
+  const { data } = await axiosClient.get<{ nextId: string | null }>(`/admin/queue?${params}`);
+  if (data.nextId !== null && typeof data.nextId !== "string") throw new Error("Invalid review queue response");
+  return data.nextId;
+}
+
 export async function getApplicationsQueue(
   page: number = 1,
   limit: number = 10,

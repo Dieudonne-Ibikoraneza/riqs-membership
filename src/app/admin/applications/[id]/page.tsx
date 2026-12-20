@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useListReturn } from "@/lib/list-navigation";
 import { useRouter } from "next/navigation";
-import { getApplicationDetail, submitReviewerAction, submitApproverDecision, verifyPayment, getMentorsForAssignment, assignMentorToApplication } from "@/lib/api/admin";
+import { getNextReview, getApplicationDetail, submitReviewerAction, submitApproverDecision, verifyPayment, getMentorsForAssignment, assignMentorToApplication } from "@/lib/api/admin";
 import { useAuth } from "@/lib/auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { applicantServices } from "@/services/applicant.services";
@@ -77,6 +77,39 @@ function formatMonthYear(val?: string) {
 
 interface PageProps {
   params: Promise<{ id: string }>;
+}
+
+function NextApplication({ id, reviewerId, listReturn }: { id: string; reviewerId: string; listReturn: string }) {
+  const router = useRouter();
+  const [navigating, startNavigation] = React.useTransition();
+  const { data, isFetching, isError, refetch } = useQuery({
+    queryKey: ["nextReview", reviewerId, id, listReturn],
+    queryFn: () => getNextReview(id, listReturn),
+    staleTime: 0,
+    retry: 1,
+  });
+
+  async function openNext() {
+    // Another reviewer or the head reviewer may have changed the queue.
+    const result = await refetch();
+    if (result.isError || !result.data) return;
+    const query = listReturn.split("?")[1] || "page=1";
+    const params = new URLSearchParams({ from: "applications", list: query });
+    startNavigation(() => router.replace(`/admin/applications/${result.data}?${params}`));
+  }
+
+  const finished = !isError && !isFetching && data === null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {finished && <span role="status" className="text-sm text-muted-foreground">No more applications in this queue</span>}
+      {isError && <span role="alert" className="text-sm text-red-600">Could not check the queue.</span>}
+      <Button disabled={isFetching || navigating || finished} onClick={openNext}
+        className="bg-navy text-white hover:bg-navy/90">
+        {isError ? "Retry queue check" : "Next Application"}
+        <ArrowRight className="ml-2 h-4 w-4" />
+      </Button>
+    </div>
+  );
 }
 
 export default function Review({ params }: PageProps) {
@@ -587,6 +620,9 @@ export default function Review({ params }: PageProps) {
         </div>
 
         <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:justify-end justify-center items-center">
+          {(role === "Reviewer" || role?.toLowerCase() === "head_reviewer") && hasCurrentReviewerReview && (
+            <NextApplication key={id} id={id} reviewerId={userId} listReturn={listReturn} />
+          )}
           {app.mentorship && (app.mentorship.upgradeRequested || (app.logbookEntries && app.logbookEntries.length > 0)) && (
             <Link href={`/admin/mentorship/${app.id}`}>
               <Button size="default" variant="default" className="bg-purple-600 hover:bg-purple-700 text-white font-medium shadow-sm">

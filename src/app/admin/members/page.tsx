@@ -1,5 +1,7 @@
 "use client";
 
+import { useListPage, useListUrl } from "@/lib/list-navigation";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -73,19 +75,26 @@ function formatLabel(val: string | null | undefined): string {
 }
 
 export default function AdminMembers() {
+  const { params, page, setPage, pageSize, setPageSize } = useListPage();
   const router = useRouter();
   const { role, email: currentUserEmail } = useAuth();
   const canManageMemberStatus = ["Admin", "Approver"].includes(role || "");
   const canAssignMentors = ["Admin", "Approver"].includes(role || "");
   const canDeleteMember = role === "Admin";
-  const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [catFilter, setCatFilter] = useState("all");
-  const [locFilter, setLocFilter] = useState("all");
-  const [sortKey, setSortKey] = useState<SortKey>("joined");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [statusFilter, setStatusFilter] = useState(params.get("statusFilter") ?? "all");
+  const [catFilter, setCatFilter] = useState(params.get("catFilter") ?? "all");
+  const [locFilter, setLocFilter] = useState(params.get("locFilter") ?? "all");
+  const [sortKey, setSortKey] = useState<SortKey>((params.get("sortKey") as SortKey | null) ?? "joined");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">((params.get("sortDir") as "asc" | "desc" | null) ?? "desc");
+  useListUrl(page, pageSize, {
+    q,
+    statusFilter: statusFilter === "all" ? "" : statusFilter,
+    catFilter: catFilter === "all" ? "" : catFilter,
+    locFilter: locFilter === "all" ? "" : locFilter,
+    sortKey: sortKey === "joined" ? "" : sortKey,
+    sortDir: sortDir === "desc" ? "" : sortDir
+  });
   
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<AdminMemberRegistryResponse | null>(null);
@@ -484,7 +493,7 @@ export default function AdminMembers() {
                       "asc" | "desc",
                     ];
                     setSortKey(key);
-                    setSortDir(dir);
+                    setSortDir(dir); setPage(1);
                   }}
                 >
                   <SelectTrigger className="h-11 w-[180px] border-zinc-200 dark:border-zinc-800">

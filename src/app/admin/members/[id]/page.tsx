@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageSize } from "@/lib/page-size";
 import { MemberIdentityEditor } from "@/components/MemberIdentityEditor";
 import { MemberEmailComposer } from "@/components/MemberEmailComposer";
 import { useState, useEffect } from "react";
@@ -105,8 +106,8 @@ export default function AdminMemberProfilePage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [auditPage, setAuditPage] = useState(1);
   const [ticketPage, setTicketPage] = useState(1);
-  const [auditPageSize, setAuditPageSize] = useState(15);
-  const [ticketPageSize, setTicketPageSize] = useState(15);
+  const [auditPageSize, setAuditPageSize] = usePageSize();
+  const [ticketPageSize, setTicketPageSize] = usePageSize();
   const [mentorDialogOpen, setMentorDialogOpen] = useState(false);
   const [mentorSearch, setMentorSearch] = useState("");
   const [selectedMentor, setSelectedMentor] = useState("");

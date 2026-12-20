@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_SIZES } from "@/lib/page-size";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ export function RowsPerPageSelect({ value, onChange }: { value: number; onChange
       <Select value={String(value)} onValueChange={size => onChange(Number(size))}>
         <SelectTrigger className="w-[80px]" aria-label="Rows per page"><SelectValue /></SelectTrigger>
         <SelectContent>
-          {[15, 30, 50, 100].map(size => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}
+          {PAGE_SIZES.map(size => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>

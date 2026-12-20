@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageSize } from "@/lib/page-size";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -50,7 +51,7 @@ export default function MembersPage() {
   const [page, setPage] = useState(1);
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = usePageSize();
 
   // Debounce search input
   useEffect(() => {

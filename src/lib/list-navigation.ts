@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageSize } from "@/lib/page-size";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
@@ -9,10 +10,7 @@ export function useListPage() {
     const value = Number(params.get("page"));
     return Number.isInteger(value) && value > 0 && value <= 21474836 ? value : 1;
   });
-  const [pageSize, setPageSize] = useState(() => {
-    const value = Number(params.get("pageSize"));
-    return [15, 30, 50, 100].includes(value) ? value : 15;
-  });
+  const [pageSize, setPageSize] = usePageSize(Number(params.get("pageSize")));
   return { params, page, setPage, pageSize, setPageSize };
 }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { useListPage, useListUrl } from "@/lib/list-navigation";
+
 import { useEffect, useState } from "react";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { useRouter } from "next/navigation";
@@ -74,18 +76,25 @@ function Avatar({ name, url }: { name: string; url?: string }) {
 }
 
 export default function MentorshipQueuePage() {
+  const { params, page, setPage, pageSize, setPageSize } = useListPage();
   const { role } = useAuth();
   const router = useRouter();
 
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [status, setStatus] = useState("all");
-  const [apcReadiness, setApcReadiness] = useState("all");
-  const [location, setLocation] = useState("all");
-  const [category, setCategory] = useState("all");
-  const [sort, setSort] = useState<"recent" | "oldest">("recent");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [debouncedQ, setDebouncedQ] = useState(params.get("q") ?? "");
+  const [status, setStatus] = useState(params.get("status") ?? "all");
+  const [apcReadiness, setApcReadiness] = useState(params.get("apcReadiness") ?? "all");
+  const [location, setLocation] = useState(params.get("location") ?? "all");
+  const [category, setCategory] = useState(params.get("category") ?? "all");
+  const [sort, setSort] = useState<"recent" | "oldest">((params.get("sort") as "recent" | "oldest" | null) ?? "recent");
+  const listQuery = useListUrl(page, pageSize, {
+    q,
+    status: status === "all" ? "" : status,
+    apcReadiness: apcReadiness === "all" ? "" : apcReadiness,
+    location: location === "all" ? "" : location,
+    category: category === "all" ? "" : category,
+    sort: sort === "recent" ? "" : sort
+  });
 
   const [queue, setQueue] = useState<any[]>([]);
   const [totalPages, setTotalPages] = useState(1);
@@ -96,10 +105,6 @@ export default function MentorshipQueuePage() {
     const t = setTimeout(() => setDebouncedQ(q), 400);
     return () => clearTimeout(t);
   }, [q]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedQ, status, apcReadiness, location, category, sort]);
 
   useEffect(() => {
     let active = true;
@@ -159,7 +164,7 @@ export default function MentorshipQueuePage() {
                   placeholder="Search by name or email…"
                   value={q}
                   onChange={(e) => {
-                    setQ(e.target.value);
+                    setQ(e.target.value); setPage(1);
                   }}
                   className="pl-10 h-11 border-zinc-200 dark:border-zinc-800 focus-visible:ring-gold"
                 />
@@ -371,7 +376,7 @@ export default function MentorshipQueuePage() {
                         )}
                       </td>
                       <td className="px-5 py-4">
-                        <Link href={`/admin/mentorship/${a.id}`}>
+                        <Link href={`/admin/mentorship/${a.id}?list=${encodeURIComponent(listQuery)}`}>
                           <button
                             className="inline-flex items-center text-xs font-semibold text-navy dark:text-gold hover:underline group"
                           >

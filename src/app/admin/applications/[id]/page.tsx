@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useListReturn } from "@/lib/list-navigation";
 import { useRouter } from "next/navigation";
 import { getApplicationDetail, submitReviewerAction, submitApproverDecision, verifyPayment, getMentorsForAssignment, assignMentorToApplication } from "@/lib/api/admin";
 import { useAuth } from "@/lib/auth";
@@ -81,6 +82,7 @@ interface PageProps {
 export default function Review({ params }: PageProps) {
   const { id } = React.use(params);
   const router = useRouter();
+  const listReturn = useListReturn("/admin/applications");
   const { role } = useAuth();
   const queryClient = useQueryClient();
   const [app, setApp] = useState<any>(null);
@@ -421,7 +423,7 @@ export default function Review({ params }: PageProps) {
           The requested ID does not exist in the candidate records.
         </p>
         <Link
-          href="/admin/applications"
+          href={listReturn} replace
           className="text-navy dark:text-gold underline mt-4 inline-block font-semibold"
         >
           Back to queue
@@ -534,7 +536,7 @@ export default function Review({ params }: PageProps) {
       setDialog(null);
       setNote("");
 
-      setTimeout(() => router.push("/admin/applications"), 650);
+      setTimeout(() => router.replace(listReturn), 650);
     } catch (err: any) {
       toast.error(err?.response?.data?.error || "Failed to process decision");
     } finally {
@@ -546,7 +548,7 @@ export default function Review({ params }: PageProps) {
     <div className="space-y-4 font-sans">
       {/* Back to queue (mobile only) */}
       <div className="sm:hidden">
-        <Link href="/admin/applications">
+        <Link href={listReturn} replace>
           <Button
             variant="ghost"
             size="sm"
@@ -560,7 +562,7 @@ export default function Review({ params }: PageProps) {
       {/* Header controls bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-zinc-100 dark:border-zinc-800">
         <div className="flex items-center gap-3">
-          <Link href="/admin/applications" className="hidden sm:inline-flex">
+          <Link href={listReturn} replace className="hidden sm:inline-flex">
             <Button
               variant="ghost"
               size="sm"

@@ -1,5 +1,7 @@
 "use client";
 
+import { useListPage, useListUrl } from "@/lib/list-navigation";
+
 import React, { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -77,6 +79,7 @@ function RoleBadge({ role }: { role: string }) {
 }
 
 export default function StaffManagementPage() {
+  const { params, page, setPage, pageSize, setPageSize } = useListPage();
   const { role, email: currentUserEmail } = useAuth();
   const canCreateAssistant = role === "Admin" || role === "Approver";
   const queryClient = useQueryClient();
@@ -103,10 +106,12 @@ export default function StaffManagementPage() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
   // Server-side search, role filter, and pagination
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [q, setQ] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [roleFilter, setRoleFilter] = useState(params.get("roleFilter") ?? "all");
+  useListUrl(page, pageSize, {
+    q,
+    roleFilter: roleFilter === "all" ? "" : roleFilter
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ["adminStaffList", page, pageSize, q, roleFilter],

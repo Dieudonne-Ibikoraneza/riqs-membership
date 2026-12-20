@@ -1,5 +1,7 @@
 "use client";
 
+import { useListPage, useListUrl } from "@/lib/list-navigation";
+
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -334,8 +336,8 @@ function AuditDrawer({ log, onClose }: { log: AuditLogEntry | null; onClose: () 
 }
 
 export default function Audit() {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const { page, setPage, pageSize, setPageSize } = useListPage();
+  useListUrl(page, pageSize);
   const [selectedLog, setSelectedLog] = useState<AuditLogEntry | null>(null);
 
   const { data, isLoading } = useQuery({

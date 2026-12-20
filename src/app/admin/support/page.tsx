@@ -1,5 +1,7 @@
 "use client";
 
+import { useListPage, useListUrl } from "@/lib/list-navigation";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,15 +22,19 @@ import { SupportTicket } from "@/lib/api/support";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 
 export default function AdminSupportPage() {
+  const { params, page, setPage, pageSize, setPageSize } = useListPage();
   const router = useRouter();
   const [data, setData] = useState<AdminTicketResponse | null>(null);
   const [loading, setLoading] = useState(true);
   
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [statusFilter, setStatusFilter] = useState(params.get("statusFilter") ?? "all");
+  const [priorityFilter, setPriorityFilter] = useState(params.get("priorityFilter") ?? "all");
+  useListUrl(page, pageSize, {
+    q,
+    statusFilter: statusFilter === "all" ? "" : statusFilter,
+    priorityFilter: priorityFilter === "all" ? "" : priorityFilter
+  });
 
   useEffect(() => {
     let active = true;
@@ -104,7 +110,7 @@ export default function AdminSupportPage() {
             <Input 
               placeholder="Search by subject, member name, or email..." 
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => { setQ(e.target.value); setPage(1); }}
               className="pl-9 h-11 border-zinc-200 shadow-sm"
             />
           </div>
@@ -112,7 +118,7 @@ export default function AdminSupportPage() {
         
         <div className="space-y-1.5 w-full md:w-auto">
           <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Status</label>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(1); }}>
             <SelectTrigger className="w-full md:w-[150px] h-11 border-zinc-200">
               <SelectValue placeholder="All Status" />
             </SelectTrigger>
@@ -127,7 +133,7 @@ export default function AdminSupportPage() {
 
         <div className="space-y-1.5 w-full md:w-auto">
           <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Priority</label>
-          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+          <Select value={priorityFilter} onValueChange={v => { setPriorityFilter(v); setPage(1); }}>
             <SelectTrigger className="w-full md:w-[150px] h-11 border-zinc-200">
               <SelectValue placeholder="All Priorities" />
             </SelectTrigger>

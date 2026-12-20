@@ -1,5 +1,7 @@
 "use client";
 
+import { useListPage, useListUrl } from "@/lib/list-navigation";
+
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getPendingPayments, verifyPayment, AdminPaymentTransaction } from "@/lib/api/admin";
@@ -44,13 +46,18 @@ import ImageViewer from "@/components/ui/image-viewer";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function AdminPaymentsPage() {
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("All");
-  const [method, setMethod] = useState("All");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [txType, setTxType] = useState("All");
-  const [pageSize, setPageSize] = useState(15);
+  const { params, page, setPage, pageSize, setPageSize } = useListPage();
+  const [status, setStatus] = useState(params.get("status") ?? "All");
+  const [method, setMethod] = useState(params.get("method") ?? "All");
+  const [searchInput, setSearchInput] = useState(params.get("search") ?? "");
+  const [search, setSearch] = useState(params.get("search") ?? "");
+  const [txType, setTxType] = useState(params.get("txType") ?? "All");
+  useListUrl(page, pageSize, {
+    status: status === "All" ? "" : status,
+    method: method === "All" ? "" : method,
+    search,
+    txType: txType === "All" ? "" : txType
+  });
 
   React.useEffect(() => {
     if (searchInput.trim() === search) return;

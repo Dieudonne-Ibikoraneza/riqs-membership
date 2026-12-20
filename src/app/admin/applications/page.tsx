@@ -1,5 +1,7 @@
 "use client";
 
+import { useListPage, useListUrl } from "@/lib/list-navigation";
+
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -63,25 +65,35 @@ type SortKey =
   | "category";
 
 export default function AdminApps() {
+  const { params, page, setPage, pageSize, setPageSize } = useListPage();
   const { role } = useAuth();
   const pathname = usePathname();
   const isMentorshipRoute = pathname?.includes("mentorship");
   
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [status, setStatus] = useState<string>(isMentorshipRoute ? MEMBERSHIP_UPGRADE_STATUS : "all");
-  const [loc, setLoc] = useState<string>("all");
-  const [cat, setCat] = useState<string>("all");
-  const [sortKey, setSortKey] = useState<SortKey>("submitted");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [debouncedQ, setDebouncedQ] = useState(params.get("q") ?? "");
+  const [status, setStatus] = useState<string>(params.get("status") ?? (isMentorshipRoute ? MEMBERSHIP_UPGRADE_STATUS : "all"));
+  const [loc, setLoc] = useState<string>(params.get("loc") ?? "all");
+  const [cat, setCat] = useState<string>(params.get("cat") ?? "all");
+  const [sortKey, setSortKey] = useState<SortKey>((params.get("sortKey") as SortKey | null) ?? "submitted");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">((params.get("sortDir") as "asc" | "desc" | null) ?? "desc");
   const [sel, setSel] = useState<Record<string, boolean>>({});
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
   const [applications, setApplications] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const [view, setView] = useState<"queue" | "all">("queue");
+  const reviewer = role === "Reviewer" || role?.toLowerCase() === "head_reviewer";
+  const [selectedView, setView] = useState(() => params.get("view"));
+  const view = selectedView === "all" || (reviewer && selectedView === "reviewed") ? selectedView : "queue";
+  const listQuery = useListUrl(page, pageSize, {
+    q,
+    status: status === (isMentorshipRoute ? MEMBERSHIP_UPGRADE_STATUS : "all") ? "" : status,
+    loc: loc === "all" ? "" : loc,
+    cat: cat === "all" ? "" : cat,
+    sortKey: sortKey === "submitted" ? "" : sortKey,
+    sortDir: sortDir === "desc" ? "" : sortDir,
+    view: view === "queue" ? "" : view
+  });
   
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeMinimized, setComposeMinimized] = useState(false);
@@ -96,10 +108,6 @@ export default function AdminApps() {
     const t = setTimeout(() => setDebouncedQ(q), 400);
     return () => clearTimeout(t);
   }, [q]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedQ, status, loc, cat, sortKey, sortDir, view]);
 
   useEffect(() => {
     let active = true;
@@ -130,12 +138,21 @@ export default function AdminApps() {
           profilePhotoUrl: a.profilePhotoUrl
         }));
         if (active) {
+          const lastPage = Math.max(1, Math.ceil(res.pagination.total / pageSize));
+          if (page > lastPage) { setPage(lastPage); return; }
+          setSel({});
           setApplications(mapped);
           setTotalCount(res.pagination.total);
-          setTotalPages(Math.max(1, Math.ceil(res.pagination.total / pageSize)));
+          setTotalPages(lastPage);
         }
       } catch (err) {
-        if (active) toast.error("Failed to load applications");
+        if (active) {
+          setApplications([]);
+          setSel({});
+          setTotalCount(0);
+          setTotalPages(1);
+          toast.error("Failed to load applications");
+        }
       } finally {
         if (active) setIsLoading(false);
       }
@@ -178,10 +195,10 @@ export default function AdminApps() {
 
   const handleReviewClick = async (a: any) => {
     if (a.status === MEMBERSHIP_UPGRADE_STATUS) {
-      router.push(`/admin/mentorship/${a.id}`);
+      router.push(`/admin/mentorship/${a.id}?from=applications&list=${encodeURIComponent(listQuery)}`);
       return;
     }
-    router.push(`/admin/applications/${a.id}`);
+    router.push(`/admin/applications/${a.id}?from=applications&list=${encodeURIComponent(listQuery)}`);
   };
 
   const pageData = applications;
@@ -233,7 +250,7 @@ export default function AdminApps() {
             {isMentorshipRoute ? 'Mentorship Queue' :
              role === 'Admin' ? (view === 'queue' ? 'Incoming Applications' : 'All Applications') :
              role === 'Admin_Assistant' ? (view === 'queue' ? 'Front Desk Applications' : 'All Submitted Applications') :
-             role?.toLowerCase() === 'head_reviewer' || role === 'Reviewer' ? (view === 'queue' ? 'Review Queue' : 'All Applications') :
+             reviewer ? (view === 'reviewed' ? 'Reviewed Applications' : view === 'queue' ? 'Review Queue' : 'All Applications') :
              role === 'Approver' ? (view === 'queue' ? 'Approval Queue' : 'All Applications') :
              view === 'queue' ? 'Application Queue' : 'All Applications'}
           </h1>
@@ -241,14 +258,15 @@ export default function AdminApps() {
             {isMentorshipRoute ? 'Review, assign mentors, and track APC readiness for candidates.' :
              role === 'Admin' ? (view === 'queue' ? 'Review newly submitted applications and forward complete ones to the Review Team.' : 'Complete global view of all applications in the registry.') :
              role === 'Admin_Assistant' ? (view === 'queue' ? 'Check incoming applications, request corrections, and forward complete submissions to the Review Team.' : 'Read-only view of all submitted applications.') :
-             role?.toLowerCase() === 'head_reviewer' || role === 'Reviewer' ? (view === 'queue' ? 'Applications forwarded by Admin for technical review and assessment.' : 'Complete view of all reviewed applications.') :
+             reviewer ? (view === 'reviewed' ? 'Applications you have reviewed in the current round.' : view === 'queue' ? 'Applications awaiting your review.' : 'All applications visible to you.') :
              role === 'Approver' ? (view === 'queue' ? 'Applications forwarded by the Review Team awaiting your final decision.' : 'Complete view of all decisions made.') :
              'Review and verify incoming practice applications.'}
           </p>
         </div>
-        <Tabs value={view} onValueChange={(v) => { setView(v as any); setPage(1); }} className="w-full sm:w-auto">
-          <TabsList className={cn("grid w-full bg-zinc-100 dark:bg-zinc-800", "grid-cols-2")}>
+        <Tabs value={view} onValueChange={(v) => { setView(v); setSel({}); setPage(1); }} className="w-full sm:w-auto">
+          <TabsList className={cn("grid w-full bg-zinc-100 dark:bg-zinc-800", reviewer ? "grid-cols-3" : "grid-cols-2")}>
             <TabsTrigger value="queue">{role === 'Admin' || role === 'Admin_Assistant' ? 'Pending Review' : role === 'Approver' ? 'Pending Approval' : 'Under Review'}</TabsTrigger>
+            {reviewer && <TabsTrigger value="reviewed">Reviewed</TabsTrigger>}
             <TabsTrigger value="all">All Records</TabsTrigger>
           </TabsList>
         </Tabs>
@@ -264,14 +282,14 @@ export default function AdminApps() {
                   placeholder="Search applications by name, ID or email..."
                   value={q}
                   onChange={(e) => {
-                    setQ(e.target.value);
+                    setQ(e.target.value); setPage(1);
                   }}
                   className="pl-10 h-11 border-zinc-200 dark:border-zinc-800 focus-visible:ring-gold"
                 />
                 {q && (
                   <button
                     onClick={() => {
-                      setQ("");
+                      setQ(""); setPage(1);
                     }}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
@@ -429,7 +447,7 @@ export default function AdminApps() {
               <Search className="h-5 w-5 text-gold" />
             </div>
             <h3 className="mt-4 font-bold text-navy text-lg">
-              No pending applications match filters
+              {view === "reviewed" ? "No reviewed applications match these filters" : "No applications match these filters"}
             </h3>
             <p className="mt-1 text-sm text-muted-foreground font-sans">
               Try expanding your search query or modifying active selections.

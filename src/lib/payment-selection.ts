@@ -1,4 +1,4 @@
-type Payment = {
+export type Payment = {
   id: string;
   applicationId?: string | null;
   txType: string;
@@ -7,7 +7,23 @@ type Payment = {
   currency: string;
   upgradeAssessmentId?: string | null;
   requiresPaymentReview?: boolean;
+  providerTransactionId?: string | null;
+  clearedAt?: string | null;
 };
+
+export function isAwaitingGatewayConfirmation(payment: Payment): boolean {
+  return payment.status === 'Pending_Verification' && !!payment.providerTransactionId
+    && !payment.clearedAt && !payment.requiresPaymentReview;
+}
+
+export function paymentHistoryRefreshInterval(payments?: readonly Payment[], dialogOpen = false): number | false {
+  return !dialogOpen && payments?.some(isAwaitingGatewayConfirmation) ? 10_000 : false;
+}
+
+export function hasGatewayStatusChanged(previous?: readonly Payment[], current?: readonly Payment[]): boolean {
+  return previous?.some(payment => isAwaitingGatewayConfirmation(payment)
+    && current?.some(next => next.id === payment.id && !isAwaitingGatewayConfirmation(next))) ?? false;
+}
 
 export function outstandingPayments<T extends Payment>(payments: T[], application?: { id: string; status: string; processing_fee?: number | string }) {
   return payments.filter(payment => {

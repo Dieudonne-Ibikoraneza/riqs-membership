@@ -12,7 +12,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/services/queryKeys";
 import { applicantServices } from "@/services/applicant.services";
 import { cn } from "@/lib/utils";
-import { outstandingPayments } from "@/lib/payment-selection";
+import { outstandingPayments, isAwaitingGatewayConfirmation, paymentHistoryRefreshInterval, hasGatewayStatusChanged, type Payment } from "@/lib/payment-selection";
 import { PaymentDialog } from "@/components/ui/payment-dialog";
 
 const feeLabel = (type: string) => type === "Stamp_Fee" ? "APC + Stamp Fee" : type.replace(/_/g, " ");
@@ -49,6 +49,7 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function Payments() {
   const queryClient = useQueryClient();
+  const [showRenewalDialog, setShowRenewalDialog] = useState(false);
 
   const { data: rawData, isLoading } = useQuery({
     queryKey: queryKeys.applicant.profile(),
@@ -58,13 +59,29 @@ export default function Payments() {
   });
   const data = rawData as any;
 
-  const { data: rawPaymentsData, isLoading: isPaymentsLoading, isFetching: isRefreshingPayments, refetch: refreshPayments } = useQuery({
+  const { data: rawPaymentsData, isLoading: isPaymentsLoading, isFetching: isRefreshingPayments, isError: isPaymentHistoryError, refetch: refreshPayments } = useQuery({
     queryKey: queryKeys.applicant.payments(),
-    queryFn: applicantServices.getPaymentHistory,
+    queryFn: async () => {
+      const previous = queryClient.getQueryData<{ transactions: Payment[] }>(queryKeys.applicant.payments());
+      const history = await applicantServices.getPaymentHistory();
+      if (hasGatewayStatusChanged(previous?.transactions, history.transactions)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.applicant.profile() });
+      }
+      return history;
+    },
     staleTime: 0,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: !showRenewalDialog,
+    refetchOnReconnect: !showRenewalDialog,
+    // The dialog polls the provider while open. After it closes, keep checking
+    // stored history for callback/maintenance updates until confirmation ends.
+    refetchInterval: (query) => paymentHistoryRefreshInterval(query.state.data?.transactions, showRenewalDialog),
+    refetchIntervalInBackground: false,
   });
   const paymentsData = rawPaymentsData as any;
+  const refreshPaymentStatus = () => {
+    void refreshPayments();
+    void queryClient.invalidateQueries({ queryKey: queryKeys.applicant.profile() });
+  };
 
   const [file, setFile] = useState<File | null>(null);
   const [cpdFile, setCpdFile] = useState<File | null>(null);
@@ -76,7 +93,6 @@ export default function Payments() {
   // the default path. Other fee types keep the uploader always visible, unchanged.
   const [showManualRenewalUpload, setShowManualRenewalUpload] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [showRenewalDialog, setShowRenewalDialog] = useState(false);
   const [isCpdUploading, setIsCpdUploading] = useState(false);
   const [cpdUploadProgress, setCpdUploadProgress] = useState(0);
   const [isReceiptUploading, setIsReceiptUploading] = useState(false);
@@ -119,9 +135,7 @@ export default function Payments() {
   const pendingCount = transactions.filter(
     (tx: any) => tx.status === "Pending_Verification"
   ).length;
-  const pendingGatewayCount = transactions.filter(
-    (tx: { status: string; providerTransactionId?: string | null; clearedAt?: string | null }) => tx.status === "Pending_Verification" && tx.providerTransactionId && !tx.clearedAt
-  ).length;
+  const pendingGatewayCount = transactions.filter(isAwaitingGatewayConfirmation).length;
   const pendingReviewCount = pendingCount - pendingGatewayCount;
 
   const checklist = data?.application?.documentChecklist || [];
@@ -365,6 +379,11 @@ export default function Payments() {
         </p>
       </div>
 
+      {isPaymentHistoryError && (
+        <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+          Unable to refresh payment status. The page shows the last known result. Please try refreshing again.
+        </p>
+      )}
       {transactions.some((tx: any) => tx.requiresPaymentReview) && (
         <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           A previous payment needs Secretariat reconciliation. Further collection for that invoice is paused while its provider confirmations and receipts are reviewed.
@@ -380,6 +399,9 @@ export default function Payments() {
           <div className="space-y-1">
             {pendingGatewayCount > 0 && <p>You have <strong>{pendingGatewayCount}</strong> Mobile Money payment{pendingGatewayCount > 1 ? "s" : ""} awaiting confirmation from the payment provider. Check the approval prompt on your phone.</p>}
             {pendingReviewCount > 0 && <p>You have <strong>{pendingReviewCount}</strong> payment{pendingReviewCount > 1 ? "s" : ""} awaiting administrative verification. You will be notified once cleared.</p>}
+            <Button variant="outline" size="sm" disabled={isRefreshingPayments} onClick={refreshPaymentStatus}>
+              <RefreshCw className={cn("mr-2 h-4 w-4", isRefreshingPayments && "animate-spin")} /> Refresh status
+            </Button>
           </div>
         </motion.div>
       )}
@@ -858,10 +880,7 @@ export default function Payments() {
         <CardHeader className="border-b border-zinc-50 dark:border-zinc-800 py-4 flex flex-row items-center justify-between">
           <div className="flex w-full items-center justify-between gap-3">
             <CardTitle className="text-navy">Payment history</CardTitle>
-            <Button variant="outline" size="sm" disabled={isRefreshingPayments} onClick={() => {
-              void refreshPayments();
-              void queryClient.invalidateQueries({ queryKey: queryKeys.applicant.profile() });
-            }}><RefreshCw className={cn("mr-2 h-4 w-4", isRefreshingPayments && "animate-spin")} />Refresh</Button>
+            <Button variant="outline" size="sm" disabled={isRefreshingPayments} onClick={refreshPaymentStatus}><RefreshCw className={cn("mr-2 h-4 w-4", isRefreshingPayments && "animate-spin")} />Refresh</Button>
           </div>
         </CardHeader>
         <CardContent className="p-0">

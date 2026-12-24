@@ -80,7 +80,7 @@ export const publicServices = {
   },
 
   getMentorById: async (membershipId: string): Promise<{ fullName: string; contact: string }> => {
-    const response = await axiosClient.get(`/members/mentors/${membershipId}`);
+    const response = await axiosClient.get(`/members/mentors/${encodeURIComponent(membershipId)}`);
     return response.data;
   },
 

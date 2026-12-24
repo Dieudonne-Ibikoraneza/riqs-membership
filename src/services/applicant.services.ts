@@ -315,7 +315,7 @@ export const applicantServices = {
   },
 
   deleteMentorshipOption: async (applicationId: string, regNumber: string): Promise<any> => {
-    const response = await axiosClient.delete(`/education/mentorship/${applicationId}/options/${regNumber}`);
+    const response = await axiosClient.delete(`/education/mentorship/${applicationId}/options/${encodeURIComponent(regNumber)}`);
     return response.data;
   },
 

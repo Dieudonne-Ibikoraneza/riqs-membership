@@ -49,7 +49,7 @@ export const teacherServices = {
     return res.data;
   },
   deleteMentorshipOption: async (appId: string, regNumber: string) => {
-    const res = await axiosClient.delete(`/teacher/application/${appId}/mentorship/${regNumber}`);
+    const res = await axiosClient.delete(`/teacher/application/${appId}/mentorship/${encodeURIComponent(regNumber)}`);
     return res.data;
   },
   getApplicationDetail: async (id: string) => {

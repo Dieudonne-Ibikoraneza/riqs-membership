@@ -193,7 +193,7 @@ function looksLikeRepeatedHeaderRow(fullName: string, rawEmail: string): boolean
 }
 
 /**
- * Reconstructs "RIQS-2015-PrQS-0001" from the registration-number cells spread between the
+ * Reconstructs "RIQS/2015/PrQS/0001" from the registration-number cells spread between the
  * "REGISTRATION NUMBER" header and the NAME column (normally ['RIQS','/','2015','/','PrQS',
  * '/','1']). Matches each piece by its shape/vocabulary rather than trusting a fixed position,
  * because real rows in this roster do have a corrupted separator cell here and there (a phone
@@ -246,7 +246,7 @@ function parseProfTechSheet(matrix: unknown[][], headerRowIdx: number): { rows: 
     const registrationYear = Number(yearPart) || new Date().getFullYear();
     const categoryCode = (codePart || "").trim() || "PrQS";
     const seq = seqPart ? String(seqPart).padStart(4, "0") : undefined;
-    const membershipIdOverride = yearPart && codePart && seq ? `RIQS-${yearPart}-${codePart}-${seq}` : undefined;
+    const membershipIdOverride = yearPart && codePart && seq ? `RIQS/${yearPart}/${codePart}/${seq}` : undefined;
 
     const rawContact = row[contactCol];
     const blacklisted = isBlacklistedContact(rawContact);

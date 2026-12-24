@@ -1937,7 +1937,7 @@ function WizardContent({
                             { className: "md:col-span-3", label: "Email Address", field: "email", placeholder: "e.g. alice@example.com", type: "email" },
                             { className: "md:col-span-2", label: "Phone Number", field: "phone", placeholder: "e.g. +250 788 000 000" },
                             { className: "md:col-span-1", label: "Share (%)", field: "shareholdingPercentage", placeholder: "e.g. 50", type: "number" },
-                            { className: hasDelete ? (isForeign ? "md:col-span-1" : "md:col-span-2") : (isForeign ? "md:col-span-1" : "md:col-span-3"), label: "RIQS ID (Optional)", field: "membershipId", placeholder: "e.g. RIQS-M-045" },
+                            { className: hasDelete ? (isForeign ? "md:col-span-1" : "md:col-span-2") : (isForeign ? "md:col-span-1" : "md:col-span-3"), label: "RIQS ID (Optional)", field: "membershipId", placeholder: "e.g. RIQS/2026/PrQS/0045" },
                             ...(isForeign ? [{ className: hasDelete ? "md:col-span-1" : "md:col-span-2", label: "Citizenship", field: "citizenship", placeholder: "e.g. Kenyan" }] : []),
                           ].map(({ className, label, field, placeholder, type, required }: any) => (
                             <div key={field} className={`${className} space-y-1`}>

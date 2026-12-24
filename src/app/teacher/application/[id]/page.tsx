@@ -1351,7 +1351,7 @@ function WizardContent({
                             { className: "md:col-span-3", label: "Email Address", field: "email", placeholder: "e.g. alice@example.com", type: "email" },
                             { className: "md:col-span-2", label: "Phone Number", field: "phone", placeholder: "e.g. +250 788 000 000" },
                             { className: "md:col-span-1", label: "Share (%)", field: "shareholdingPercentage", placeholder: "e.g. 50", type: "number" },
-                            { className: hasDelete ? "md:col-span-2" : "md:col-span-3", label: "RIQS ID (Optional)", field: "membershipId", placeholder: "e.g. RIQS-2026-M-045" },
+                            { className: hasDelete ? "md:col-span-2" : "md:col-span-3", label: "RIQS ID (Optional)", field: "membershipId", placeholder: "e.g. RIQS/2026/PrQS/0045" },
                           ].map(({ className, label, field, placeholder, type }) => (
                             <div key={field} className={`${className} space-y-1`}>
                               <Label>{label}</Label>
@@ -1577,7 +1577,7 @@ function WizardContent({
                       <div>
                         <Label>Membership ID</Label>
                         <div className="flex gap-2">
-                          <Input placeholder="e.g. RIQS-001" value={m.membershipId || ""}
+                          <Input placeholder="e.g. RIQS/2026/PrQS/0045" value={m.membershipId || ""}
                             onChange={(e) => { const v = [...data.mentors]; v[i].membershipId = e.target.value; setData({ ...data, mentors: v }); }}
                             onBlur={() => verifyMentor(i, m.membershipId)}
                           />
